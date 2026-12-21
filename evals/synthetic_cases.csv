@@ -1,0 +1,51 @@
+case_id,description,amount,expected_category
+SS-001,"Room charge",137,Room and care
+SS-002,"Nursing bed fee",174,Room and care
+SS-003,"Medicine pack",211,Medicines
+SS-004,"Tablet supply",248,Medicines
+SS-005,"Blood test",285,Tests and procedures
+SS-006,"CT scan",322,Tests and procedures
+SS-007,"Doctor consultation",359,Consultation
+SS-008,"Visitor fee",396,Other
+SS-009,"Lab procedure",433,Tests and procedures
+SS-010,"Pharmacy drug",470,Medicines
+SS-011,"Room charge",507,Room and care
+SS-012,"Nursing bed fee",544,Room and care
+SS-013,"Medicine pack",581,Medicines
+SS-014,"Tablet supply",618,Medicines
+SS-015,"Blood test",655,Tests and procedures
+SS-016,"CT scan",692,Tests and procedures
+SS-017,"Doctor consultation",729,Consultation
+SS-018,"Visitor fee",766,Other
+SS-019,"Lab procedure",803,Tests and procedures
+SS-020,"Pharmacy drug",840,Medicines
+SS-021,"Room charge",877,Room and care
+SS-022,"Nursing bed fee",914,Room and care
+SS-023,"Medicine pack",951,Medicines
+SS-024,"Tablet supply",988,Medicines
+SS-025,"Blood test",1025,Tests and procedures
+SS-026,"CT scan",1062,Tests and procedures
+SS-027,"Doctor consultation",1099,Consultation
+SS-028,"Visitor fee",1136,Other
+SS-029,"Lab procedure",1173,Tests and procedures
+SS-030,"Pharmacy drug",1210,Medicines
+SS-031,"Room charge",1247,Room and care
+SS-032,"Nursing bed fee",1284,Room and care
+SS-033,"Medicine pack",1321,Medicines
+SS-034,"Tablet supply",1358,Medicines
+SS-035,"Blood test",1395,Tests and procedures
+SS-036,"CT scan",1432,Tests and procedures
+SS-037,"Doctor consultation",1469,Consultation
+SS-038,"Visitor fee",1506,Other
+SS-039,"Lab procedure",1543,Tests and procedures
+SS-040,"Pharmacy drug",1580,Medicines
+SS-041,"Room charge",1617,Room and care
+SS-042,"Nursing bed fee",1654,Room and care
+SS-043,"Medicine pack",1691,Medicines
+SS-044,"Tablet supply",1728,Medicines
+SS-045,"Blood test",1765,Tests and procedures
+SS-046,"CT scan",1802,Tests and procedures
+SS-047,"Doctor consultation",1839,Consultation
+SS-048,"Visitor fee",1876,Other
+SS-049,"Lab procedure",1913,Tests and procedures
+SS-050,"Pharmacy drug",1950,Medicines
