@@ -4,13 +4,22 @@ import csv
 import io
 import re
 from decimal import Decimal, InvalidOperation
-from typing import Literal
+from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException, UploadFile, File, Form
 from pydantic import BaseModel, Field
 from app.rules import category_for
+from app import store
 
 app = FastAPI(title="SehatSathi API", version="0.2.0")
+
+@app.on_event("startup")
+def startup() -> None:
+    store.init_db()
+
+def current_owner(x_demo_user: str = Header(default="demo-family")) -> str:
+    # Demo identity only. Replace with verified auth before any non-synthetic use.
+    return x_demo_user
 
 
 class BillLine(BaseModel):
@@ -50,6 +59,12 @@ class PolicyAnswer(BaseModel):
     citations: list[PolicyClause]
     needs_human_review: bool
     disclaimer: str = "This is a document explanation, not a coverage decision. Confirm with your insurer or a qualified human."
+
+
+class FeedbackRequest(BaseModel):
+    analysis_id: str | None = None
+    rating: str = Field(pattern="^(helpful|needs-change)$")
+    note: str = Field(default="", max_length=2000)
 
 
 def parse_bill_text(text: str, source_label: str = "Pasted text (not OCR)") -> BillReview:
@@ -106,6 +121,89 @@ def retrieve_policy(question: str, clauses: list[PolicyClause]) -> PolicyAnswer:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "sehatsaathi-api"}
+
+
+def extract_text(filename: str, content: bytes) -> str:
+    suffix = filename.casefold().rsplit(".", 1)[-1] if "." in filename else ""
+    if suffix in {"txt", "md", "csv"}:
+        return content.decode("utf-8-sig", errors="replace")
+    if suffix == "pdf":
+        try:
+            from pypdf import PdfReader
+            reader = PdfReader(io.BytesIO(content))
+            if len(reader.pages) > 30:
+                raise HTTPException(status_code=413, detail="PDFs are limited to 30 pages in this demo.")
+            return "\n".join(page.extract_text() or "" for page in reader.pages)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=422, detail="Could not read this PDF.") from exc
+    raise HTTPException(status_code=415, detail="Supported files: text, Markdown, CSV, and text-based PDF. Scanned-image OCR is not available yet.")
+
+
+@app.post("/api/documents/upload")
+async def upload_document(kind: str = Form(...), file: UploadFile = File(...), owner: str = Header(default="demo-family", alias="X-Demo-User")):
+    if kind not in {"bill", "policy"}:
+        raise HTTPException(status_code=422, detail="kind must be bill or policy")
+    content = await file.read(8 * 1024 * 1024 + 1)
+    if len(content) > 8 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Maximum upload size is 8 MB.")
+    text = extract_text(file.filename or "upload.txt", content).strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="No selectable text was found in the document.")
+    doc_id = store.save_document(owner, kind, file.filename or f"{kind}.txt", text[:100000])
+    return {"id": doc_id, "kind": kind, "title": file.filename, "characters_extracted": len(text),
+            "source_label": "Uploaded text; review against original. No OCR was performed."}
+
+
+@app.get("/api/documents")
+def documents(kind: str | None = None, owner: str = Header(default="demo-family", alias="X-Demo-User")):
+    return store.list_documents(owner, kind)
+
+
+@app.delete("/api/documents/{doc_id}")
+def delete_document(doc_id: str, owner: str = Header(default="demo-family", alias="X-Demo-User")):
+    with store.connect() as db:
+        cursor = db.execute("DELETE FROM documents WHERE id=? AND owner=?", (doc_id, owner))
+    if cursor.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    return {"deleted": True}
+
+
+@app.post("/api/documents/{doc_id}/analyze")
+def analyze_document(doc_id: str, owner: str = Header(default="demo-family", alias="X-Demo-User")):
+    doc = store.get_document(owner, doc_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    if doc["kind"] != "bill":
+        raise HTTPException(status_code=422, detail="Only bill documents can be analyzed here.")
+    review = parse_bill_text(doc["content"], source_label=f"{doc['title']} (text extraction; verify original)")
+    result = review.model_dump(mode="json")
+    result["analysis_id"] = store.save_analysis(owner, doc_id, result)
+    result["policy_matches"] = []
+    policies = store.list_documents(owner, "policy")
+    for policy in policies:
+        full = store.get_document(owner, policy["id"])
+        clauses = []
+        for i, paragraph in enumerate(re.split(r"\n\s*\n|(?<=[.!?])\s+", full["content"])):
+            if paragraph.strip():
+                clauses.append(PolicyClause(clause_id=f"{policy['id'][:8]}-{i+1}", title=paragraph.strip()[:70], text=paragraph.strip(), page=i+1))
+        for item in review.items:
+            answer = retrieve_policy(item.description, clauses) if clauses else None
+            if answer and answer.citations:
+                result["policy_matches"].append({"bill_item": item.description, "answer": answer.answer,
+                                                  "citations": [c.model_dump() for c in answer.citations], "needs_human_review": True})
+    return result
+
+
+@app.get("/api/analyses")
+def analyses(owner: str = Header(default="demo-family", alias="X-Demo-User")):
+    return store.list_analyses(owner)
+
+
+@app.post("/api/feedback")
+def feedback(request: FeedbackRequest, owner: str = Header(default="demo-family", alias="X-Demo-User")):
+    return {"id": store.save_feedback(owner, request.analysis_id, request.rating, request.note)}
 
 
 @app.post("/api/bills/parse-text", response_model=BillReview)
