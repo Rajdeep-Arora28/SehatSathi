@@ -1,0 +1,12 @@
+SEHATSAATHI SYNTHETIC EXAMPLE - NOT A REAL PATIENT BILL
+Example Hospital
+Invoice: SYN-2026-001
+Date: 2026-12-18
+
+Room charge | 2500
+Doctor consultation | 800
+Blood test | 850
+Medicine pack | 420
+Blood test | 850
+Disposable kit | 350
+Grand total | 5770

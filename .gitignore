@@ -8,6 +8,8 @@ venv/
 .streamlit/secrets.toml
 uploads/
 data/private/
+data/*.sqlite3
+data/*.sqlite3-*
 *.pdf
 *.png
 *.jpg

@@ -1,59 +1,118 @@
 import requests
 import streamlit as st
 
-API = "http://localhost:8000"
-SAMPLE_BILL = "Room charge | 2500\nBlood test | 850\nMedicine pack | 420\nBlood test | 850"
-SAMPLE_POLICY = [
-    {"clause_id": "P-04", "title": "Room rent limit", "text": "Room rent is covered up to the eligible room category limit stated in the schedule.", "page": 4},
-    {"clause_id": "P-09", "title": "Waiting period", "text": "Specified conditions are subject to the waiting period listed in the policy schedule.", "page": 9},
-    {"clause_id": "P-12", "title": "Exclusions", "text": "Non-medical consumables listed in the policy are excluded unless an add-on applies.", "page": 12},
-]
-
 st.set_page_config(page_title="SehatSathi", page_icon="💚", layout="wide")
+API = st.sidebar.text_input("Local API URL", "http://localhost:8000")
+OWNER = st.sidebar.text_input("Demo workspace", "demo-family", help="Demo-only workspace label; not real authentication.")
+HEADERS = {"X-Demo-User": OWNER}
 st.title("SehatSathi")
 st.subheader("Healthcare expense and insurance navigator")
-st.info("Document assistance only. No diagnosis, guaranteed coverage or payout, or automatic claim submission.")
+st.warning("Synthetic demo only. This is not diagnosis, a coverage decision, legal/financial advice, or a claim submission service.")
 
-bill_tab, policy_tab = st.tabs(["Bill review", "Policy text lookup"])
-with bill_tab:
-    st.write("Paste synthetic or anonymised line items as `description | amount`.")
-    bill_text = st.text_area("Bill items", value=SAMPLE_BILL, height=140)
-    if st.button("Extract for review", type="primary"):
-        try:
-            response = requests.post(f"{API}/api/bills/parse-text", json={"text": bill_text}, timeout=10)
-            response.raise_for_status()
-            result = response.json()
-            st.caption(result["source_label"])
-            edited = st.data_editor(result["items"], num_rows="dynamic", use_container_width=True, key="bill_review")
-            total = sum(float(row.get("amount", 0)) for row in edited)
-            st.metric("Reviewed total", f"₹{total:,.2f}")
-            if result["possible_duplicates"]:
-                st.warning("Possible repeated items: " + ", ".join(result["possible_duplicates"]))
-            st.caption(result["disclaimer"])
-            if st.button("Prepare CSV export"):
-                export = requests.post(f"{API}/api/bills/export.csv", json={"text": bill_text}, timeout=10)
-                export.raise_for_status()
-                payload = export.json()
-                st.download_button("Download review CSV", payload["content"], payload["filename"], "text/csv")
-        except requests.RequestException as exc:
-            st.error(f"API unavailable. Start FastAPI first. Details: {exc}")
+def request(method: str, path: str, **kwargs):
+    return requests.request(method, f"{API}{path}", headers=HEADERS, timeout=30, **kwargs)
 
-with policy_tab:
-    st.write("The current demo searches only the synthetic clauses below. Matches are evidence to review, not a coverage decision.")
-    question = st.text_input("Question about the sample policy", "What does the policy say about room rent?")
-    st.json(SAMPLE_POLICY)
-    if st.button("Find relevant clauses"):
-        try:
-            response = requests.post(f"{API}/api/policies/retrieve", json={"question": question, "clauses": SAMPLE_POLICY}, timeout=10)
-            response.raise_for_status()
-            result = response.json()
-            st.write(result["answer"])
-            if result["citations"]:
-                st.markdown("**Sources**")
-                for clause in result["citations"]:
-                    st.write(f"{clause['title']} - page {clause['page']} ({clause['clause_id']})")
-            st.warning(result["disclaimer"])
-        except requests.RequestException as exc:
-            st.error(f"API unavailable. Start FastAPI first. Details: {exc}")
+try:
+    health = requests.get(f"{API}/health", timeout=3)
+    if health.ok:
+        st.sidebar.success("API connected")
+    else:
+        st.sidebar.error("API is not healthy")
+except requests.RequestException:
+    st.sidebar.error("Start the API at localhost:8000")
 
-st.caption("Development uses synthetic documents only. OCR, authentication, and persistent storage are not implemented yet.")
+tabs = st.tabs(["My workspace", "Analyze bill", "History and feedback", "About"])
+with tabs[0]:
+    st.header("Documents")
+    col1, col2 = st.columns(2)
+    for col, kind, label in [(col1, "bill", "Hospital bill"), (col2, "policy", "Insurance policy")]:
+        with col:
+            st.subheader(label)
+            upload = st.file_uploader(f"Upload {kind} (TXT, MD, CSV, or text PDF)", type=["txt", "md", "csv", "pdf"], key=f"upload_{kind}")
+            if upload and st.button(f"Save {kind}", key=f"save_{kind}"):
+                try:
+                    res = request("POST", "/api/documents/upload", data={"kind": kind}, files={"file": (upload.name, upload.getvalue(), upload.type or "application/octet-stream")})
+                    res.raise_for_status()
+                    st.success(f"Saved {upload.name}; extracted {res.json()['characters_extracted']} characters.")
+                except requests.RequestException as exc:
+                    st.error(f"Upload failed: {exc}")
+    try:
+        docs = request("GET", "/api/documents").json()
+        if docs:
+            st.dataframe(docs, use_container_width=True, hide_index=True)
+            options = {f"{d['kind'].title()}: {d['title']} ({d['id'][:8]})": d["id"] for d in docs}
+            selected = st.selectbox("Select a document to delete", list(options))
+            if st.button("Delete selected document"):
+                res = request("DELETE", f"/api/documents/{options[selected]}")
+                res.raise_for_status()
+                st.rerun()
+        else:
+            st.caption("No saved documents yet. Upload a synthetic example above.")
+    except requests.RequestException as exc:
+        st.error(f"Could not load documents: {exc}")
+    st.markdown("**Quick start:** the synthetic examples are in `data/synthetic/`. Upload `sample_policy.txt` and `sample_bill.txt`.")
+
+with tabs[1]:
+    st.header("Bill and policy review")
+    try:
+        bills = request("GET", "/api/documents", params={"kind": "bill"}).json()
+        if bills:
+            choices = {f"{b['title']} - {b['id'][:8]}": b["id"] for b in bills}
+            choice = st.selectbox("Choose a saved bill", list(choices))
+            if st.button("Analyze against saved policies", type="primary"):
+                res = request("POST", f"/api/documents/{choices[choice]}/analyze")
+                res.raise_for_status()
+                st.session_state["analysis"] = res.json()
+            result = st.session_state.get("analysis")
+            if result:
+                st.caption(result["source_label"])
+                edited = st.data_editor(result["items"], num_rows="dynamic", use_container_width=True, key="review_items")
+                reviewed_total = sum(float(row.get("amount", 0)) for row in edited)
+                st.metric("Total after your edits", f"₹{reviewed_total:,.2f}")
+                if result["possible_duplicates"]:
+                    st.warning("Possible repeated lines need checking against the original: " + ", ".join(result["possible_duplicates"]))
+                st.caption(result["disclaimer"])
+                if result["policy_matches"]:
+                    st.subheader("Potentially relevant policy text")
+                    for match in result["policy_matches"]:
+                        with st.expander(match["bill_item"]):
+                            st.write(match["answer"])
+                            for citation in match["citations"]:
+                                st.caption(f"Source: {citation['title']} - extracted section {citation['page']} ({citation['clause_id']})")
+                            st.warning("Verify the exact clause in your policy schedule and with the insurer.")
+                else:
+                    st.info("No policy clause matched the bill items. No inference is made about coverage.")
+                csv_content = "description,amount_inr,category,review_required\n" + "\n".join(
+                    f'"{r.get("description", "").replace(chr(34), chr(34)*2)}",{r.get("amount", 0)},"{r.get("category", "")}",{r.get("review_required", False)}' for r in edited)
+                st.download_button("Download reviewed items CSV", csv_content, "sehatsaathi_review.csv", "text/csv")
+        else:
+            st.info("Upload a synthetic bill in My workspace first.")
+    except requests.RequestException as exc:
+        st.error(f"Could not load or analyze bill: {exc}")
+
+with tabs[2]:
+    st.header("Saved analyses")
+    try:
+        history = request("GET", "/api/analyses").json()
+        for analysis in history:
+            result = analysis["result"]
+            with st.expander(f"{analysis['created_at']} - total ₹{result.get('total', '?')}"):
+                st.json(result)
+                rating = st.radio("Was this analysis useful?", ["helpful", "needs-change"], horizontal=True, key=f"rating_{analysis['id']}")
+                note = st.text_input("What should improve?", key=f"note_{analysis['id']}")
+                if st.button("Save feedback", key=f"feedback_{analysis['id']}"):
+                    res = request("POST", "/api/feedback", json={"analysis_id": analysis["id"], "rating": rating, "note": note})
+                    res.raise_for_status()
+                    st.success("Feedback saved.")
+        if not history:
+            st.caption("No analyses saved yet.")
+    except requests.RequestException as exc:
+        st.error(f"Could not load analysis history: {exc}")
+
+with tabs[3]:
+    st.header("What this demo does and does not do")
+    st.markdown("""
+    **Does:** store uploaded selectable text in a local SQLite database, parse simple bill lines, flag exact repeated entries for review, retrieve matching policy text by keywords, show source excerpts, export user-reviewed line items, and record feedback.
+
+    **Does not:** provide production authentication, OCR for scanned images, medical advice, a coverage/payout decision, legal advice, automatic insurer contact, or production-grade privacy/security. The demo workspace label is not authentication. Use synthetic data only.
+    """)

@@ -75,6 +75,8 @@ def parse_bill_text(text: str, source_label: str = "Pasted text (not OCR)") -> B
         if not line or "|" not in line:
             continue
         description, raw_amount = (part.strip() for part in line.rsplit("|", 1))
+        if re.search(r"\b(sub\s*total|grand\s*total|total|balance\s*due)\b", description, re.IGNORECASE):
+            continue
         raw_amount = raw_amount.replace(",", "").replace("₹", "").strip()
         try:
             amount = Decimal(raw_amount).quantize(Decimal("0.01"))
