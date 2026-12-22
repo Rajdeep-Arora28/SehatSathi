@@ -5,10 +5,21 @@ from app.i18n import TEXT
 st.set_page_config(page_title="SehatSathi", page_icon="💚", layout="wide")
 st.markdown("""
 <style>
-  .block-container {max-width: 1180px; padding-top: 2rem; padding-bottom: 3rem;}
-  [data-testid="stMetric"] {background: #f1f8f7; border: 1px solid #d4e8e5; padding: 1rem; border-radius: 12px;}
-  [data-testid="stAlert"] {border-radius: 10px;}
-  h1, h2, h3 {letter-spacing: -0.025em;}
+  :root {--ink:#143447;--teal:#087e8b;--mint:#e8f5f3;--line:#d7e5e8;}
+  .stApp {background:linear-gradient(180deg,#f4faf9 0%,#f7f9fc 260px,#f7f9fc 100%);}
+  .block-container {max-width:1280px;padding-top:1.5rem;padding-bottom:3rem;}
+  [data-testid="stMetric"] {background:linear-gradient(145deg,#fff,#f0f8f7);border:1px solid var(--line);padding:1rem 1.1rem;border-radius:16px;box-shadow:0 3px 12px #1434470b;}
+  [data-testid="stMetricLabel"] {color:#55717b;font-weight:600;}
+  [data-testid="stMetricValue"] {color:var(--ink);font-weight:750;}
+  [data-testid="stAlert"] {border-radius:14px;border:1px solid #d9e7e9;}
+  [data-testid="stTabs"] button {font-weight:650;}
+  [data-testid="stFileUploader"] {background:white;border:1px dashed #9ebfc3;border-radius:16px;padding:1rem;}
+  .ss-hero {background:linear-gradient(120deg,#10394b 0%,#087e8b 65%,#25a89a 100%);border-radius:22px;padding:1.7rem 2rem;color:#fff;margin:.4rem 0 1.3rem;box-shadow:0 14px 35px #0b5c6d26;}
+  .ss-eyebrow {font-size:.74rem;text-transform:uppercase;letter-spacing:.14em;color:#b7eeea;font-weight:750;}
+  .ss-hero h1 {font-size:2.3rem;color:white;margin:.3rem 0 .1rem;letter-spacing:-.04em;}
+  .ss-hero p {font-size:1.02rem;color:#e0f5f4;margin:0;}
+  h1,h2,h3 {letter-spacing:-.025em;color:var(--ink);}
+  div.stButton > button {border-radius:11px;font-weight:650;min-height:2.6rem;}
 </style>
 """, unsafe_allow_html=True)
 API = st.sidebar.text_input("Local API URL", "http://localhost:8000")
@@ -19,9 +30,8 @@ if "auth_token" not in st.session_state:
 if "auth_username" not in st.session_state:
     st.session_state["auth_username"] = ""
 HEADERS = {"Authorization": f"Bearer {st.session_state['auth_token']}"} if st.session_state["auth_token"] else {}
-st.title(copy["title"])
-st.subheader(copy["subtitle"])
-st.warning(copy["warning"])
+st.markdown(f"""<div class="ss-hero"><div class="ss-eyebrow">Your healthcare paperwork companion</div><h1>{copy['title']}</h1><p>{copy['subtitle']}</p></div>""", unsafe_allow_html=True)
+st.caption(copy["warning"])
 try:
     summary = requests.get(f"{API}/api/summary", headers=HEADERS, timeout=5)
     if summary.ok:
