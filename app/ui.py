@@ -152,6 +152,11 @@ with tabs[2]:
             result = analysis["result"]
             with st.expander(f"{analysis['created_at']} - total ₹{result.get('total', '?')}"):
                 st.json(result)
+                report = request("GET", f"/api/analyses/{analysis['id']}/report.pdf")
+                if report.ok:
+                    st.download_button("Download summary PDF", report.content,
+                                       f"sehatsaathi-{analysis['id'][:8]}.pdf", "application/pdf",
+                                       key=f"pdf_{analysis['id']}")
                 rating = st.radio("Was this analysis useful?", ["helpful", "needs-change"], horizontal=True, key=f"rating_{analysis['id']}")
                 note = st.text_input("What should improve?", key=f"note_{analysis['id']}")
                 if st.button("Save feedback", key=f"feedback_{analysis['id']}"):

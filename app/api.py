@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Header, HTTPException, UploadFile, File, Form, Depends
 from pydantic import BaseModel, Field
+from fastapi.responses import Response
 from app.rules import category_for
 from app import store
 
@@ -296,6 +297,46 @@ def save_review(analysis_id: str, request: ReviewUpdate, owner: str = Depends(cu
     if not store.update_analysis(owner, analysis_id, result):
         raise HTTPException(status_code=404, detail="Analysis not found.")
     return {"saved": True, "analysis_id": analysis_id, "total": result["total"]}
+
+
+@app.get("/api/analyses/{analysis_id}/report.pdf")
+def analysis_report(analysis_id: str, owner: str = Depends(current_owner)):
+    analysis = next((a for a in store.list_analyses(owner) if a["id"] == analysis_id), None)
+    if not analysis:
+        raise HTTPException(status_code=404, detail="Analysis not found.")
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=A4)
+    width, height = A4
+    y = height - 48
+    pdf.setTitle("SehatSathi review summary")
+    pdf.setFont("Helvetica-Bold", 18)
+    pdf.drawString(42, y, "SehatSathi review summary")
+    y -= 28
+    pdf.setFont("Helvetica", 9)
+    lines = ["Synthetic/local document assistant output. Verify every detail against originals.",
+             f"Source: {analysis['result'].get('source_label', 'Bill')}",
+             f"Reviewed total (INR): {analysis['result'].get('total', 'unknown')}", "", "Bill line items:"]
+    for item in analysis["result"].get("items", []):
+        lines.append(f"- {item.get('description', '')}: INR {item.get('amount', '')} [{item.get('category', '')}]")
+    lines.extend(["", "Claim readiness:"])
+    for item in analysis["result"].get("claim_checklist", []):
+        lines.append(f"- [{item.get('status', 'check')}] {item.get('label', '')}: {item.get('reason', '')}")
+    lines.extend(["", "Potential policy references (review required):"])
+    for match in analysis["result"].get("policy_matches", []):
+        lines.append(f"- {match.get('bill_item', '')}: {match.get('answer', '')}")
+        for citation in match.get("citations", []):
+            lines.append(f"  Source page {citation.get('page', '?')}: {citation.get('title', '')}")
+    for line in lines:
+        for wrapped in [line[i:i+105] for i in range(0, max(1, len(line)), 105)]:
+            if y < 48:
+                pdf.showPage(); pdf.setFont("Helvetica", 9); y = height - 48
+            pdf.drawString(42, y, wrapped)
+            y -= 13
+    pdf.save()
+    return Response(buffer.getvalue(), media_type="application/pdf",
+                    headers={"Content-Disposition": "attachment; filename=sehatsaathi-review-summary.pdf"})
 
 
 @app.post("/api/feedback")
