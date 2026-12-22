@@ -158,6 +158,9 @@ with tabs[2]:
         f1.metric("Feedback entries", feedback_summary["count"])
         f2.metric("Helpful", feedback_summary["helpful"])
         f3.metric("Needs change", feedback_summary["needs_change"])
+        if feedback_summary["entries"]:
+            with st.expander("Recent feedback notes"):
+                st.dataframe(feedback_summary["entries"], use_container_width=True, hide_index=True)
         history = request("GET", "/api/analyses").json()
         for analysis in history:
             result = analysis["result"]
