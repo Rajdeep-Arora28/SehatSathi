@@ -1,0 +1,7 @@
+SEHATSAATHI SYNTHETIC EXAMPLE - NOT A REAL BILL
+Example Hospital Invoice SYN-A
+Room | 1800
+Consultation | 700
+Lab blood test | 600
+Prescription medicine | 240
+Subtotal | 3340

@@ -1,0 +1,6 @@
+SEHATSAATHI SYNTHETIC EXAMPLE - NOT A REAL BILL
+Example Hospital Invoice SYN-E
+Room charge | 2,500
+Blood test | 1,050
+Payment receipt | 1,050
+TOTAL | 4,600

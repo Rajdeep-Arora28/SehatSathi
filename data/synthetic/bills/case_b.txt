@@ -1,0 +1,7 @@
+SEHATSAATHI SYNTHETIC EXAMPLE - NOT A REAL BILL
+Example Hospital Invoice SYN-B
+Bed charge | 1500
+Doctor consultation | 900
+CT scan | 3200
+Pharmacy tablet | 180
+Balance due | 5780

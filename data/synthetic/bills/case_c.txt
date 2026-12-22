@@ -1,0 +1,6 @@
+SEHATSAATHI SYNTHETIC EXAMPLE - NOT A REAL BILL
+Example Hospital Invoice SYN-C
+Room rent | 2200
+Nursing charge | 450
+Lab report | 500
+Disposable kit | 300

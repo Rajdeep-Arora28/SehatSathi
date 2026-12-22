@@ -1,0 +1,6 @@
+SEHATSAATHI SYNTHETIC EXAMPLE - NOT A REAL BILL
+Example Hospital Invoice SYN-D
+Consultation | 750
+Medicine pack | 330
+Medicine pack | 330
+Test procedure | 1250
