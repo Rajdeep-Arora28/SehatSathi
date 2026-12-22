@@ -5,8 +5,10 @@ import io
 import re
 import hashlib
 import hmac
+import logging
 import secrets
 import time
+from uuid import uuid4
 from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 
@@ -17,16 +19,23 @@ from app.rules import category_for
 from app import store
 
 app = FastAPI(title="SehatSathi API", version="0.2.0")
+logger = logging.getLogger("sehatsaathi.api")
 LOGIN_FAILURES: dict[str, list[float]] = {}
 
 
 @app.middleware("http")
 async def security_headers(request, call_next):
+    started = time.perf_counter()
+    request_id = request.headers.get("X-Request-ID", str(uuid4()))[:100]
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Request-ID"] = request_id
+    logger.info("request_complete request_id=%s method=%s path=%s status=%s duration_ms=%s",
+                request_id, request.method, request.url.path, response.status_code,
+                round((time.perf_counter() - started) * 1000, 2))
     return response
 
 
