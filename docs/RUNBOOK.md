@@ -1,33 +1,31 @@
 # Local demo runbook
 
-## Start
+## Start and use
 
-1. Activate `.venv`.
-2. Terminal 1: `uvicorn app.api:app --reload --port 8000`.
-3. Terminal 2: `streamlit run app/ui.py`.
-4. Open `http://localhost:8501`; API docs are at `http://localhost:8000/docs`.
-5. Upload both files in `data/synthetic/` and run analysis.
+On Windows, run `powershell -ExecutionPolicy Bypass -File scripts/run-local.ps1`. On other systems, activate a Python virtual environment, install `requirements.txt`, then start Uvicorn on port 8000 and Streamlit on port 8501 in separate terminals.
 
-## Expected demo result
+Open `http://localhost:8501`, create a local account, and upload `data/synthetic/sample_policy.txt` and `data/synthetic/sample_bill.txt`. Analyze the bill, inspect the extracted text and policy references, edit and save line items, then download CSV/PDF and record feedback.
 
-- The synthetic bill is parsed into six line items; the printed grand total is ignored as a line item.
-- A repeated blood-test line is flagged for manual review.
-- Some policy excerpts are retrieved and shown as potential matches, not coverage answers.
-- CSV export contains the user-reviewed item rows.
-- Analysis history and feedback are stored in local SQLite.
+## Expected sample output
+
+- Six bill line items; the printed grand total is not parsed as a line item.
+- The repeated blood-test line is flagged for review.
+- Potential policy text is cited by source page and marked for human verification.
+- Checklist entries distinguish mentioned items from items to check.
 
 ## Local data and reset
 
-SQLite defaults to `data/sehatsaathi.sqlite3` and is git-ignored. The current UI's workspace header is a demo label, not real authentication. The database may contain uploaded text. Use only synthetic data. To reset a demo workspace, stop the API and remove the local database file through File Explorer or PowerShell; this does not delete Git-tracked source.
+SQLite defaults to `data/sehatsaathi.sqlite3`, which is git-ignored. Accounts and uploaded text live in that file. Use synthetic data only. The UI supports account deletion; the database file can also be removed after stopping the app to reset the full local demo.
 
 ## Known failures / recovery
 
-- API not reachable: confirm port 8000 and the API health endpoint.
+- Sign-in fails: check username/password and wait five minutes after repeated failed attempts.
+- API unavailable: check port 8000 and `/health/ready`.
 - PDF has no selectable text: scanned-image OCR is not implemented; use a text PDF or synthetic TXT fixture.
-- No policy match: inspect clause wording; keyword retrieval may miss relevant sections.
-- Wrong category or duplicate flag: edit/ignore after checking the source; log feedback.
-- Database lock: stop duplicate API processes, then restart.
+- No policy match: keyword retrieval may miss relevant sections; inspect the full source.
+- Incorrect item/category: correct it in the review table and submit feedback.
+- Docker is unavailable: use the local Python launcher.
 
-## Production gaps
+## Limits
 
-Replace demo identity with a verified auth provider, isolate/ encrypt stored data, add retention/deletion policy and audit controls, run a security review, and obtain appropriate service/privacy review before any real sensitive document use. Add OCR and broader evaluation before presenting document extraction as reliable.
+This local demo has no encryption at rest, hosted identity, cloud deployment, external integration, OCR, semantic RAG, or independent security review. Never expose it publicly or use real health/insurance records.
