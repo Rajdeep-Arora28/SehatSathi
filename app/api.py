@@ -6,19 +6,34 @@ import re
 import hashlib
 import hmac
 import logging
+import os
 import secrets
 import time
 from uuid import uuid4
+from contextlib import asynccontextmanager
 from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 
 from fastapi import FastAPI, Header, HTTPException, UploadFile, File, Form, Depends
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
 from fastapi.responses import Response
 from app.rules import category_for
 from app import store
 
-app = FastAPI(title="SehatSathi API", version="0.2.0")
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    store.init_db()
+    yield
+
+
+app = FastAPI(title="SehatSathi API", version="0.3.0", lifespan=lifespan)
+allowed_origins = [x.strip() for x in os.getenv("SEHATSAATHI_ALLOWED_ORIGINS", "http://localhost:8501,http://127.0.0.1:8501").split(",") if x.strip()]
+allowed_hosts = [x.strip() for x in os.getenv("SEHATSAATHI_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",") if x.strip()]
+app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_credentials=False,
+                   allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Authorization", "Content-Type", "X-Request-ID"])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 logger = logging.getLogger("sehatsaathi.api")
 LOGIN_FAILURES: dict[str, list[float]] = {}
 
@@ -44,10 +59,6 @@ def csv_safe(value: object) -> str:
     if text.lstrip().startswith(("=", "+", "-", "@", "\t", "\r")):
         return "'" + text
     return text
-
-@app.on_event("startup")
-def startup() -> None:
-    store.init_db()
 
 def current_owner(authorization: str | None = Header(default=None)) -> str:
     if not authorization or not authorization.startswith("Bearer "):
