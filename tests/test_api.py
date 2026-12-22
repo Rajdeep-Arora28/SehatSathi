@@ -98,3 +98,10 @@ def test_pdf_text_extraction_preserves_page_marker():
     text = extract_text("policy.pdf", stream.getvalue())
     assert "[PAGE 1]" in text and "Room rent limit" in text
     assert "[PAGE 2]" in text and "Claim documents" in text
+
+
+def test_api_returns_security_headers():
+    with TestClient(app) as client:
+        response = client.get("/health")
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["x-frame-options"] == "DENY"

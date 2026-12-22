@@ -20,6 +20,16 @@ app = FastAPI(title="SehatSathi API", version="0.2.0")
 LOGIN_FAILURES: dict[str, list[float]] = {}
 
 
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 def csv_safe(value: object) -> str:
     text = str(value if value is not None else "")
     if text.lstrip().startswith(("=", "+", "-", "@", "\t", "\r")):
