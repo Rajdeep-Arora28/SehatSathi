@@ -1,5 +1,6 @@
 """Small SQLite store for the local synthetic demonstration."""
 import json
+import hashlib
 import os
 from datetime import datetime, timedelta, timezone
 import sqlite3
@@ -20,6 +21,8 @@ def connect() -> sqlite3.Connection:
 
 def init_db() -> None:
     with connect() as db:
+        db.execute("PRAGMA journal_mode = WAL")
+        db.execute("PRAGMA synchronous = NORMAL")
         db.executescript("""
         CREATE TABLE IF NOT EXISTS documents (
           id TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL,
@@ -41,6 +44,9 @@ def init_db() -> None:
           token TEXT PRIMARY KEY, username TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
           expires_at TEXT NOT NULL
         );
+        CREATE INDEX IF NOT EXISTS documents_owner_created ON documents(owner, created_at DESC);
+        CREATE INDEX IF NOT EXISTS analyses_owner_created ON analyses(owner, created_at DESC);
+        CREATE INDEX IF NOT EXISTS feedback_owner_created ON feedback(owner, created_at DESC);
         """)
 
 
@@ -113,26 +119,29 @@ def get_user(username: str):
 
 def create_session(username: str, token: str) -> str:
     expires = (datetime.now(timezone.utc) + timedelta(hours=12)).isoformat()
+    token_digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
     with connect() as db:
-        db.execute("INSERT INTO sessions(token,username,expires_at) VALUES(?,?,?)", (token, username, expires))
+        db.execute("INSERT INTO sessions(token,username,expires_at) VALUES(?,?,?)", (token_digest, username, expires))
     return expires
 
 
 def session_owner(token: str):
+    token_digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
     with connect() as db:
-        row = db.execute("SELECT username,expires_at FROM sessions WHERE token=?", (token,)).fetchone()
+        row = db.execute("SELECT username,expires_at FROM sessions WHERE token=?", (token_digest,)).fetchone()
     if not row:
         return None
     if datetime.fromisoformat(row["expires_at"]) <= datetime.now(timezone.utc):
         with connect() as db:
-            db.execute("DELETE FROM sessions WHERE token=?", (token,))
+            db.execute("DELETE FROM sessions WHERE token=?", (token_digest,))
         return None
     return row["username"]
 
 
 def delete_session(token: str) -> None:
+    token_digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
     with connect() as db:
-        db.execute("DELETE FROM sessions WHERE token=?", (token,))
+        db.execute("DELETE FROM sessions WHERE token=?", (token_digest,))
 
 
 def list_feedback(owner: str):

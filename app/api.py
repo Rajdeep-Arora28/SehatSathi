@@ -1,24 +1,25 @@
 from __future__ import annotations
 
 import csv
-import io
-import re
 import hashlib
 import hmac
+import io
 import logging
 import os
+import re
 import secrets
 import time
-from uuid import uuid4
 from contextlib import asynccontextmanager
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from threading import Lock
 from uuid import uuid4
 
 from fastapi import FastAPI, Header, HTTPException, UploadFile, File, Form, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
-from fastapi.responses import Response
+from fastapi.responses import PlainTextResponse, Response
 from app.rules import category_for
 from app import store
 
@@ -36,13 +37,37 @@ app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_credenti
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 logger = logging.getLogger("sehatsaathi.api")
 LOGIN_FAILURES: dict[str, list[float]] = {}
+METRIC_LOCK = Lock()
+REQUEST_METRICS = {"requests": 0, "server_errors": 0, "duration_ms_total": 0.0, "duration_ms_max": 0.0}
+LOGIN_FAILURE_WINDOW_SECONDS = 300
+MAX_LOGIN_TRACKED_USERNAMES = 5000
+DUMMY_SALT = bytes.fromhex("c4d7b77f25e4a7c56e5ad278f88ddc1e")
+DUMMY_PASSWORD_HASH = hashlib.pbkdf2_hmac("sha256", b"not-a-real-password", DUMMY_SALT, 310000).hex()
 
 
 @app.middleware("http")
 async def security_headers(request, call_next):
     started = time.perf_counter()
-    request_id = request.headers.get("X-Request-ID", str(uuid4()))[:100]
-    response = await call_next(request)
+    supplied_request_id = request.headers.get("X-Request-ID", "")
+    request_id = supplied_request_id if re.fullmatch(r"[A-Za-z0-9._-]{1,80}", supplied_request_id) else str(uuid4())
+    try:
+        response = await call_next(request)
+    except Exception:
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        with METRIC_LOCK:
+            REQUEST_METRICS["requests"] += 1
+            REQUEST_METRICS["server_errors"] += 1
+            REQUEST_METRICS["duration_ms_total"] += elapsed_ms
+            REQUEST_METRICS["duration_ms_max"] = max(REQUEST_METRICS["duration_ms_max"], elapsed_ms)
+        logger.exception("request_failed request_id=%s method=%s path=%s", request_id, request.method, request.url.path)
+        raise
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    with METRIC_LOCK:
+        REQUEST_METRICS["requests"] += 1
+        if response.status_code >= 500:
+            REQUEST_METRICS["server_errors"] += 1
+        REQUEST_METRICS["duration_ms_total"] += elapsed_ms
+        REQUEST_METRICS["duration_ms_max"] = max(REQUEST_METRICS["duration_ms_max"], elapsed_ms)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -50,7 +75,7 @@ async def security_headers(request, call_next):
     response.headers["X-Request-ID"] = request_id
     logger.info("request_complete request_id=%s method=%s path=%s status=%s duration_ms=%s",
                 request_id, request.method, request.url.path, response.status_code,
-                round((time.perf_counter() - started) * 1000, 2))
+                round(elapsed_ms, 2))
     return response
 
 
@@ -215,6 +240,29 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "sehatsaathi-api"}
 
 
+@app.get("/metrics", response_class=PlainTextResponse)
+def metrics() -> str:
+    """Dependency-free Prometheus metrics; values are scoped to this process."""
+    with METRIC_LOCK:
+        requests = REQUEST_METRICS["requests"]
+        errors = REQUEST_METRICS["server_errors"]
+        total = REQUEST_METRICS["duration_ms_total"]
+        maximum = REQUEST_METRICS["duration_ms_max"]
+    average = total / requests if requests else 0.0
+    return ("# HELP sehatsaathi_http_requests_total Completed HTTP requests.\n"
+            "# TYPE sehatsaathi_http_requests_total counter\n"
+            f"sehatsaathi_http_requests_total {requests}\n"
+            "# HELP sehatsaathi_http_server_errors_total HTTP responses with a 5xx status.\n"
+            "# TYPE sehatsaathi_http_server_errors_total counter\n"
+            f"sehatsaathi_http_server_errors_total {errors}\n"
+            "# HELP sehatsaathi_http_request_duration_ms_avg Average request duration in milliseconds.\n"
+            "# TYPE sehatsaathi_http_request_duration_ms_avg gauge\n"
+            f"sehatsaathi_http_request_duration_ms_avg {average:.3f}\n"
+            "# HELP sehatsaathi_http_request_duration_ms_max Maximum request duration since process start.\n"
+            "# TYPE sehatsaathi_http_request_duration_ms_max gauge\n"
+            f"sehatsaathi_http_request_duration_ms_max {maximum:.3f}\n")
+
+
 @app.get("/health/ready")
 def readiness() -> dict[str, str]:
     try:
@@ -239,16 +287,21 @@ def register(request: AuthRequest):
 @app.post("/api/auth/login")
 def login(request: AuthRequest):
     now = time.monotonic()
-    failures = [stamp for stamp in LOGIN_FAILURES.get(request.username, []) if now - stamp < 300]
+    failures = [stamp for stamp in LOGIN_FAILURES.get(request.username, []) if now - stamp < LOGIN_FAILURE_WINDOW_SECONDS]
     if len(failures) >= 5:
         raise HTTPException(status_code=429, detail="Too many failed attempts. Wait five minutes before trying again.")
     user = store.get_user(request.username)
-    if not user:
+    salt = bytes.fromhex(user["salt"]) if user else DUMMY_SALT
+    expected_hash = user["password_hash"] if user else DUMMY_PASSWORD_HASH
+    actual = hashlib.pbkdf2_hmac("sha256", request.password.encode(), salt, 310000).hex()
+    if not user or not hmac.compare_digest(actual, expected_hash):
         LOGIN_FAILURES[request.username] = failures + [now]
-        raise HTTPException(status_code=401, detail="Incorrect username or password.")
-    actual = hashlib.pbkdf2_hmac("sha256", request.password.encode(), bytes.fromhex(user["salt"]), 310000).hex()
-    if not hmac.compare_digest(actual, user["password_hash"]):
-        LOGIN_FAILURES[request.username] = failures + [now]
+        for key, stamps in list(LOGIN_FAILURES.items()):
+            if not any(now - stamp < LOGIN_FAILURE_WINDOW_SECONDS for stamp in stamps):
+                LOGIN_FAILURES.pop(key, None)
+        if len(LOGIN_FAILURES) > MAX_LOGIN_TRACKED_USERNAMES:
+            for key in list(LOGIN_FAILURES)[:len(LOGIN_FAILURES) - MAX_LOGIN_TRACKED_USERNAMES]:
+                LOGIN_FAILURES.pop(key, None)
         raise HTTPException(status_code=401, detail="Incorrect username or password.")
     LOGIN_FAILURES.pop(request.username, None)
     token = secrets.token_urlsafe(32)
@@ -296,9 +349,29 @@ async def upload_document(kind: str = Form(...), file: UploadFile = File(...), o
     text = extract_text(file.filename or "upload.txt", content).strip()
     if not text:
         raise HTTPException(status_code=422, detail="No selectable text was found in the document.")
-    doc_id = store.save_document(owner, kind, file.filename or f"{kind}.txt", text[:100000])
-    return {"id": doc_id, "kind": kind, "title": file.filename, "characters_extracted": len(text),
+    raw_filename = (file.filename or f"{kind}.txt").replace("\\", "/")
+    title = Path(raw_filename).name.replace("\x00", "")[:160] or f"{kind}.txt"
+    doc_id = store.save_document(owner, kind, title, text[:100000])
+    return {"id": doc_id, "kind": kind, "title": title, "characters_extracted": len(text),
             "source_label": "Uploaded text; review against original. No OCR was performed."}
+
+
+@app.post("/api/demo/sample-workspace")
+def load_sample_workspace(owner: str = Depends(current_owner)):
+    """Create an idempotent, synthetic-only starter workspace for demos."""
+    samples_dir = Path(__file__).resolve().parent.parent / "data" / "synthetic"
+    samples = (("policy", "sample_policy.txt"), ("bill", "sample_bill.txt"))
+    existing = {(doc["kind"], doc["title"]): doc for doc in store.list_documents(owner)}
+    documents = []
+    for kind, filename in samples:
+        key = (kind, filename)
+        doc = existing.get(key)
+        if not doc:
+            content = (samples_dir / filename).read_text(encoding="utf-8")
+            doc_id = store.save_document(owner, kind, filename, "[PAGE 1]\n" + content[:100000])
+            doc = {"id": doc_id, "kind": kind, "title": filename}
+        documents.append(doc)
+    return {"loaded": True, "synthetic_only": True, "documents": documents}
 
 
 @app.get("/api/documents")

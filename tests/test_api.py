@@ -1,7 +1,9 @@
 from fastapi.testclient import TestClient
 from uuid import uuid4
+import hashlib
 
 from app.api import app, build_checklist, parse_bill_text, retrieve_policy, PolicyClause
+from app import store
 
 
 def test_bill_parser_skips_total_and_flags_repeat():
@@ -106,6 +108,39 @@ def test_api_returns_security_headers():
         response = client.get("/health")
         assert response.headers["x-content-type-options"] == "nosniff"
         assert response.headers["x-frame-options"] == "DENY"
+
+
+def test_metrics_endpoint_is_prometheus_compatible_and_request_id_is_safe():
+    with TestClient(app) as client:
+        response = client.get("/metrics", headers={"X-Request-ID": "bad id!"})
+        assert response.status_code == 200
+        assert "sehatsaathi_http_requests_total" in response.text
+        assert "sehatsaathi_http_request_duration_ms_avg" in response.text
+        assert response.headers["x-request-id"] != "bad id!"
+
+
+def test_session_tokens_are_hashed_at_rest():
+    with TestClient(app) as client:
+        username = f"token{uuid4().hex[:8]}"
+        account = client.post("/api/auth/register", json={"username": username, "password": "UniqueTokenPassword1"}).json()
+        token = account["access_token"]
+        with store.connect() as db:
+            stored = [row[0] for row in db.execute("SELECT token FROM sessions WHERE username=?", (username,))]
+        assert hashlib.sha256(token.encode()).hexdigest() in stored
+        assert token not in stored
+        assert client.get("/api/documents", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+
+
+def test_synthetic_sample_workspace_load_is_idempotent():
+    with TestClient(app) as client:
+        username = f"sample{uuid4().hex[:8]}"
+        account = client.post("/api/auth/register", json={"username": username, "password": "UniqueSamplePassword1"}).json()
+        headers = {"Authorization": "Bearer " + account["access_token"]}
+        first = client.post("/api/demo/sample-workspace", headers=headers)
+        second = client.post("/api/demo/sample-workspace", headers=headers)
+        assert first.status_code == 200 and first.json()["synthetic_only"] is True
+        assert {row["id"] for row in first.json()["documents"]} == {row["id"] for row in second.json()["documents"]}
+        assert {row["kind"] for row in client.get("/api/documents", headers=headers).json()} == {"bill", "policy"}
 
 
 def test_documents_are_isolated_between_accounts():
