@@ -429,16 +429,16 @@ def analysis_csv(analysis_id: str, owner: str = Depends(current_owner)):
         raise HTTPException(status_code=404, detail="Analysis not found.")
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["record_type", "description", "amount_inr", "category", "status", "source"])
+    writer.writerow(["record_type", "description", "amount_inr", "category", "confidence", "status", "source"])
     result = analysis["result"]
     for item in result.get("items", []):
-        writer.writerow(["bill_item", csv_safe(item.get("description")), item.get("amount"), csv_safe(item.get("category")),
+        writer.writerow(["bill_item", csv_safe(item.get("description")), item.get("amount"), csv_safe(item.get("category")), item.get("confidence"),
                          "review" if item.get("review_required") else "user_check", csv_safe(result.get("source_label"))])
     for item in result.get("claim_checklist", []):
-        writer.writerow(["claim_checklist", csv_safe(item.get("label")), "", "", csv_safe(item.get("status")), csv_safe(item.get("reason"))])
+        writer.writerow(["claim_checklist", csv_safe(item.get("label")), "", "", "", csv_safe(item.get("status")), csv_safe(item.get("reason"))])
     for match in result.get("policy_matches", []):
         for citation in match.get("citations", []):
-            writer.writerow(["policy_reference", csv_safe(match.get("bill_item")), "", "", "human_review",
+            writer.writerow(["policy_reference", csv_safe(match.get("bill_item")), "", "", "", "human_review",
                              csv_safe(f"{citation.get('title')} page {citation.get('page')}")])
     return Response(output.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": "attachment; filename=sehatsaathi-case-export.csv"})
@@ -478,7 +478,7 @@ def bill_export(request: BillTextRequest) -> dict[str, str]:
     review = parse_bill_text(request.text)
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["description", "amount_inr", "category", "review_required", "review_reason"])
+    writer.writerow(["description", "amount_inr", "category", "confidence", "review_required", "review_reason"])
     for item in review.items:
-        writer.writerow([csv_safe(item.description), str(item.amount), csv_safe(item.category), item.review_required, csv_safe(item.review_reason)])
+        writer.writerow([csv_safe(item.description), str(item.amount), csv_safe(item.category), item.confidence, item.review_required, csv_safe(item.review_reason)])
     return {"filename": "sehatsaathi_review.csv", "content": output.getvalue()}

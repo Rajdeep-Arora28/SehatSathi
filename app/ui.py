@@ -163,8 +163,8 @@ with tabs[1]:
                             st.warning("Verify the exact clause in your policy schedule and with the insurer.")
                 else:
                     st.info("No policy clause matched the bill items. No inference is made about coverage.")
-                csv_content = "description,amount_inr,category,review_required\n" + "\n".join(
-                    f'"{spreadsheet_safe(r.get("description", "")).replace(chr(34), chr(34)*2)}",{r.get("amount", 0)},"{spreadsheet_safe(r.get("category", "")).replace(chr(34), chr(34)*2)}",{r.get("review_required", False)}' for r in edited)
+                csv_content = "description,amount_inr,category,confidence,review_required\n" + "\n".join(
+                    f'"{spreadsheet_safe(r.get("description", "")).replace(chr(34), chr(34)*2)}",{r.get("amount", 0)},"{spreadsheet_safe(r.get("category", "")).replace(chr(34), chr(34)*2)}",{r.get("confidence", 0)},{r.get("review_required", False)}' for r in edited)
                 st.download_button("Download reviewed items CSV", csv_content, "sehatsaathi_review.csv", "text/csv")
         else:
             st.info("Upload a synthetic bill in My workspace first.")
