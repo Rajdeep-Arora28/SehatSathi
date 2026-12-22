@@ -1,4 +1,5 @@
 from fastapi.testclient import TestClient
+from uuid import uuid4
 
 from app.api import app, build_checklist, parse_bill_text, retrieve_policy, PolicyClause
 
@@ -105,3 +106,19 @@ def test_api_returns_security_headers():
         response = client.get("/health")
         assert response.headers["x-content-type-options"] == "nosniff"
         assert response.headers["x-frame-options"] == "DENY"
+
+
+def test_documents_are_isolated_between_accounts():
+    with TestClient(app) as client:
+        suffix = uuid4().hex[:8]
+        sessions = []
+        for username in (f"alpha{suffix}", f"beta{suffix}"):
+            res = client.post("/api/auth/register", json={"username": username, "password": "UniqueIsolationPassword1"})
+            assert res.status_code == 200
+            sessions.append({"Authorization": "Bearer " + res.json()["access_token"]})
+        upload = client.post("/api/documents/upload", headers=sessions[0], data={"kind": "bill"},
+                             files={"file": ("private.txt", b"Room | 100", "text/plain")})
+        doc_id = upload.json()["id"]
+        assert client.get("/api/documents", headers=sessions[0]).json()
+        assert client.get("/api/documents", headers=sessions[1]).json() == []
+        assert client.delete(f"/api/documents/{doc_id}", headers=sessions[1]).status_code == 404
