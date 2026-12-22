@@ -19,6 +19,13 @@ from app import store
 app = FastAPI(title="SehatSathi API", version="0.2.0")
 LOGIN_FAILURES: dict[str, list[float]] = {}
 
+
+def csv_safe(value: object) -> str:
+    text = str(value if value is not None else "")
+    if text.lstrip().startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + text
+    return text
+
 @app.on_event("startup")
 def startup() -> None:
     store.init_db()
@@ -383,14 +390,14 @@ def analysis_csv(analysis_id: str, owner: str = Depends(current_owner)):
     writer.writerow(["record_type", "description", "amount_inr", "category", "status", "source"])
     result = analysis["result"]
     for item in result.get("items", []):
-        writer.writerow(["bill_item", item.get("description"), item.get("amount"), item.get("category"),
-                         "review" if item.get("review_required") else "user_check", result.get("source_label")])
+        writer.writerow(["bill_item", csv_safe(item.get("description")), item.get("amount"), csv_safe(item.get("category")),
+                         "review" if item.get("review_required") else "user_check", csv_safe(result.get("source_label"))])
     for item in result.get("claim_checklist", []):
-        writer.writerow(["claim_checklist", item.get("label"), "", "", item.get("status"), item.get("reason")])
+        writer.writerow(["claim_checklist", csv_safe(item.get("label")), "", "", csv_safe(item.get("status")), csv_safe(item.get("reason"))])
     for match in result.get("policy_matches", []):
         for citation in match.get("citations", []):
-            writer.writerow(["policy_reference", match.get("bill_item"), "", "", "human_review",
-                             f"{citation.get('title')} page {citation.get('page')}"])
+            writer.writerow(["policy_reference", csv_safe(match.get("bill_item")), "", "", "human_review",
+                             csv_safe(f"{citation.get('title')} page {citation.get('page')}")])
     return Response(output.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": "attachment; filename=sehatsaathi-case-export.csv"})
 
@@ -431,5 +438,5 @@ def bill_export(request: BillTextRequest) -> dict[str, str]:
     writer = csv.writer(output)
     writer.writerow(["description", "amount_inr", "category", "review_required", "review_reason"])
     for item in review.items:
-        writer.writerow([item.description, str(item.amount), item.category, item.review_required, item.review_reason or ""])
+        writer.writerow([csv_safe(item.description), str(item.amount), csv_safe(item.category), item.review_required, csv_safe(item.review_reason)])
     return {"filename": "sehatsaathi_review.csv", "content": output.getvalue()}
