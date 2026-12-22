@@ -1,12 +1,12 @@
 services:
-  sehatsaathi:
+  api:
     build: .
     image: sehatsaathi:local
-    ports:
-      - "8000:8000"
-      - "8501:8501"
     environment:
       SEHATSAATHI_DB: /srv/sehatsaathi/data/sehatsaathi.sqlite3
+      SEHATSAATHI_ALLOWED_HOSTS: api,localhost,127.0.0.1
+    ports:
+      - "127.0.0.1:8000:8000"
     volumes:
       - sehatsaathi_data:/srv/sehatsaathi/data
     restart: unless-stopped
@@ -15,6 +15,25 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+      start_period: 20s
+
+  ui:
+    image: sehatsaathi:local
+    command: ["streamlit", "run", "app/ui.py", "--server.address", "0.0.0.0", "--server.port", "8501", "--browser.gatherUsageStats", "false"]
+    environment:
+      SEHATSAATHI_API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8501:8501"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
 volumes:
   sehatsaathi_data:

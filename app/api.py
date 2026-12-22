@@ -543,22 +543,22 @@ def feedback_history(owner: str = Depends(current_owner)):
 
 
 @app.post("/api/bills/parse-text", response_model=BillReview)
-def parse_text_bill(request: BillTextRequest) -> BillReview:
+def parse_text_bill(request: BillTextRequest, owner: str = Depends(current_owner)) -> BillReview:
     return parse_bill_text(request.text)
 
 
 @app.post("/api/policies/retrieve", response_model=PolicyAnswer)
-def policy_retrieve(request: PolicyQuestion) -> PolicyAnswer:
+def policy_retrieve(request: PolicyQuestion, owner: str = Depends(current_owner)) -> PolicyAnswer:
     return retrieve_policy(request.question, request.clauses)
 
 
 @app.post("/api/claims/checklist", response_model=list[ChecklistItem])
-def claim_checklist(request: ChecklistRequest) -> list[ChecklistItem]:
+def claim_checklist(request: ChecklistRequest, owner: str = Depends(current_owner)) -> list[ChecklistItem]:
     return build_checklist(request.bill_text, request.policy_text)
 
 
 @app.post("/api/bills/export.csv")
-def bill_export(request: BillTextRequest) -> dict[str, str]:
+def bill_export(request: BillTextRequest, owner: str = Depends(current_owner)) -> dict[str, str]:
     review = parse_bill_text(request.text)
     output = io.StringIO()
     writer = csv.writer(output)

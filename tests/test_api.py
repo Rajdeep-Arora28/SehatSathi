@@ -32,6 +32,12 @@ def test_checklist_marks_documents_to_check():
 def test_workspace_requires_authentication():
     with TestClient(app) as client:
         assert client.get("/api/documents").status_code == 401
+        assert client.post("/api/bills/parse-text", json={"text": "Room | 100"}).status_code == 401
+        assert client.post("/api/policies/retrieve", json={
+            "question": "room rent", "clauses": [{"clause_id": "c1", "title": "Room rent", "text": "Limit applies", "page": 1}]
+        }).status_code == 401
+        assert client.post("/api/claims/checklist", json={"bill_text": "Invoice | 100"}).status_code == 401
+        assert client.post("/api/bills/export.csv", json={"text": "Room | 100"}).status_code == 401
 
 
 def test_user_can_save_reviewed_analysis():
