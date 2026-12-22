@@ -109,6 +109,13 @@ with tabs[1]:
                 edited = st.data_editor(result["items"], num_rows="dynamic", use_container_width=True, key="review_items")
                 reviewed_total = sum(float(row.get("amount", 0)) for row in edited)
                 st.metric("Total after your edits", f"₹{reviewed_total:,.2f}")
+                if st.button("Save reviewed items"):
+                    try:
+                        saved = request("PUT", f"/api/analyses/{result['analysis_id']}/review", json={"items": edited})
+                        saved.raise_for_status()
+                        st.success(f"Review saved. Total: ₹{float(saved.json()['total']):,.2f}")
+                    except requests.RequestException as exc:
+                        st.error(f"Could not save review: {exc}")
                 if result["possible_duplicates"]:
                     st.warning("Possible repeated lines need checking against the original: " + ", ".join(result["possible_duplicates"]))
                 st.caption(result["disclaimer"])

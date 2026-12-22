@@ -79,6 +79,13 @@ def list_analyses(owner: str):
     return [{**dict(r), "result": json.loads(r["result_json"])} for r in rows]
 
 
+def update_analysis(owner: str, analysis_id: str, result: dict) -> bool:
+    with connect() as db:
+        cursor = db.execute("UPDATE analyses SET result_json=? WHERE owner=? AND id=?",
+                            (json.dumps(result, ensure_ascii=False), owner, analysis_id))
+    return cursor.rowcount > 0
+
+
 def save_feedback(owner: str, analysis_id: str | None, rating: str, note: str) -> str:
     feedback_id = str(uuid4())
     with connect() as db:

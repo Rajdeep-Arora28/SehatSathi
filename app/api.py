@@ -85,6 +85,10 @@ class ChecklistItem(BaseModel):
     reason: str
 
 
+class ReviewUpdate(BaseModel):
+    items: list[BillLine] = Field(min_length=1, max_length=500)
+
+
 class AuthRequest(BaseModel):
     username: str = Field(min_length=3, max_length=40, pattern="^[a-zA-Z0-9_.-]+$")
     password: str = Field(min_length=10, max_length=200)
@@ -277,6 +281,21 @@ def analyze_document(doc_id: str, owner: str = Depends(current_owner)):
 @app.get("/api/analyses")
 def analyses(owner: str = Depends(current_owner)):
     return store.list_analyses(owner)
+
+
+@app.put("/api/analyses/{analysis_id}/review")
+def save_review(analysis_id: str, request: ReviewUpdate, owner: str = Depends(current_owner)):
+    history = store.list_analyses(owner)
+    analysis = next((a for a in history if a["id"] == analysis_id), None)
+    if not analysis:
+        raise HTTPException(status_code=404, detail="Analysis not found.")
+    result = analysis["result"]
+    result["items"] = [item.model_dump(mode="json") for item in request.items]
+    result["total"] = str(sum((item.amount for item in request.items), Decimal("0.00")))
+    result["reviewed_by_user"] = True
+    if not store.update_analysis(owner, analysis_id, result):
+        raise HTTPException(status_code=404, detail="Analysis not found.")
+    return {"saved": True, "analysis_id": analysis_id, "total": result["total"]}
 
 
 @app.post("/api/feedback")

@@ -29,3 +29,25 @@ def test_checklist_marks_documents_to_check():
 def test_workspace_requires_authentication():
     with TestClient(app) as client:
         assert client.get("/api/documents").status_code == 401
+
+
+def test_user_can_save_reviewed_analysis():
+    with TestClient(app) as client:
+        username = "reviewer_test"
+        registered = client.post("/api/auth/register", json={"username": username, "password": "UniqueReviewPassword1"})
+        if registered.status_code == 409:
+            login = client.post("/api/auth/login", json={"username": username, "password": "UniqueReviewPassword1"})
+            token = login.json()["access_token"]
+        else:
+            assert registered.status_code == 200
+            token = registered.json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        upload = client.post("/api/documents/upload", headers=headers, data={"kind": "bill"}, files={"file": ("bill.txt", b"Room charge | 100", "text/plain")})
+        assert upload.status_code == 200
+        analysis = client.post(f"/api/documents/{upload.json()['id']}/analyze", headers=headers)
+        assert analysis.status_code == 200
+        item = analysis.json()["items"][0]
+        item["amount"] = "125.00"
+        saved = client.put(f"/api/analyses/{analysis.json()['analysis_id']}/review", headers=headers, json={"items": [item]})
+        assert saved.status_code == 200
+        assert saved.json()["total"] == "125.00"
