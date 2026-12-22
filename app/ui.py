@@ -1,5 +1,6 @@
 import requests
 import streamlit as st
+from app.i18n import TEXT
 
 st.set_page_config(page_title="SehatSathi", page_icon="💚", layout="wide")
 st.markdown("""
@@ -11,14 +12,16 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 API = st.sidebar.text_input("Local API URL", "http://localhost:8000")
+language = st.sidebar.selectbox("Language / भाषा", ["English", "Hindi"])
+copy = TEXT[language]
 if "auth_token" not in st.session_state:
     st.session_state["auth_token"] = ""
 if "auth_username" not in st.session_state:
     st.session_state["auth_username"] = ""
 HEADERS = {"Authorization": f"Bearer {st.session_state['auth_token']}"} if st.session_state["auth_token"] else {}
-st.title("SehatSathi")
-st.subheader("Healthcare expense and insurance navigator")
-st.warning("Synthetic demo only. This is not diagnosis, a coverage decision, legal/financial advice, or a claim submission service.")
+st.title(copy["title"])
+st.subheader(copy["subtitle"])
+st.warning(copy["warning"])
 try:
     summary = requests.get(f"{API}/api/summary", headers=HEADERS, timeout=5)
     if summary.ok:
@@ -77,9 +80,9 @@ if st.sidebar.button("Sign out"):
         st.session_state["auth_username"] = ""
         st.rerun()
 
-tabs = st.tabs(["My workspace", "Analyze bill", "History and feedback", "About"])
+tabs = st.tabs(copy["tabs"])
 with tabs[0]:
-    st.header("Documents")
+    st.header(copy["documents"])
     col1, col2 = st.columns(2)
     for col, kind, label in [(col1, "bill", "Hospital bill"), (col2, "policy", "Insurance policy")]:
         with col:
@@ -109,7 +112,7 @@ with tabs[0]:
     st.markdown("**Quick start:** the synthetic examples are in `data/synthetic/`. Upload `sample_policy.txt` and `sample_bill.txt`.")
 
 with tabs[1]:
-    st.header("Bill and policy review")
+    st.header(copy["bill_review"])
     try:
         bills = request("GET", "/api/documents", params={"kind": "bill"}).json()
         if bills:
@@ -125,7 +128,7 @@ with tabs[1]:
                 edited = st.data_editor(result["items"], num_rows="dynamic", use_container_width=True, key="review_items")
                 reviewed_total = sum(float(row.get("amount", 0)) for row in edited)
                 st.metric("Total after your edits", f"₹{reviewed_total:,.2f}")
-                if st.button("Save reviewed items"):
+                if st.button(copy["save_review"]):
                     try:
                         saved = request("PUT", f"/api/analyses/{result['analysis_id']}/review", json={"items": edited})
                         saved.raise_for_status()
@@ -135,7 +138,7 @@ with tabs[1]:
                 if result["possible_duplicates"]:
                     st.warning("Possible repeated lines need checking against the original: " + ", ".join(result["possible_duplicates"]))
                 st.caption(result["disclaimer"])
-                st.subheader("Claim-readiness checklist")
+                st.subheader(copy["checklist"])
                 st.dataframe(result["claim_checklist"], use_container_width=True, hide_index=True)
                 if result["policy_matches"]:
                     st.subheader("Potentially relevant policy text")
