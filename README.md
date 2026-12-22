@@ -39,6 +39,8 @@ Scanned-image OCR, semantic RAG/LLM, external insurer/Google integration, produc
 
 The repository has a Dockerized local deployment and CI checks, but it is not a production health-data service. The AWS/public deployment checklist and exact blockers are documented in [`docs/PRODUCTION_READINESS.md`](docs/PRODUCTION_READINESS.md).
 
+The [SehatSathi project blueprint](docs/SehatSathi_Project_Blueprint.pdf) covers the product workflow, personalization roadmap, AI guardrails, evaluation plan, AWS gates, demo script, and Codex/Claude work split.
+
 ## Checks
 
 - `python evals/score_categories.py` - synthetic category fixture only.

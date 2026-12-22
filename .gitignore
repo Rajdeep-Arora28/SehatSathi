@@ -11,8 +11,10 @@ data/private/
 data/*.sqlite3
 data/*.sqlite3-*
 *.pdf
+!docs/SehatSathi_Project_Blueprint.pdf
 *.png
 *.jpg
 *.jpeg
 *.log
 .pytest_cache/
+work/
