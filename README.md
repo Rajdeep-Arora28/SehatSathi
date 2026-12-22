@@ -43,4 +43,4 @@ The repository has a Dockerized local deployment and CI checks, but it is not a 
 
 - `python evals/score_categories.py` - synthetic category fixture only.
 - `python evals/score_bill_text.py` - synthetic single-line parsing fixture only.
-- `pytest -q` - API regression suite.
+- `python -m pytest -q` - API regression suite.
