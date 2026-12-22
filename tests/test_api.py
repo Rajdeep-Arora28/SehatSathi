@@ -122,3 +122,15 @@ def test_documents_are_isolated_between_accounts():
         assert client.get("/api/documents", headers=sessions[0]).json()
         assert client.get("/api/documents", headers=sessions[1]).json() == []
         assert client.delete(f"/api/documents/{doc_id}", headers=sessions[1]).status_code == 404
+
+
+def test_account_deletion_revokes_session_and_clears_records():
+    with TestClient(app) as client:
+        username = f"remove{uuid4().hex[:8]}"
+        account = client.post("/api/auth/register", json={"username": username, "password": "UniqueRemovePassword1"}).json()
+        headers = {"Authorization": "Bearer " + account["access_token"]}
+        upload = client.post("/api/documents/upload", headers=headers, data={"kind": "bill"},
+                             files={"file": ("bill.txt", b"Room | 100", "text/plain")})
+        assert upload.status_code == 200
+        assert client.delete("/api/account", headers=headers).json()["deleted"]
+        assert client.get("/api/documents", headers=headers).status_code == 401
