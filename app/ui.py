@@ -2,6 +2,14 @@ import requests
 import streamlit as st
 
 st.set_page_config(page_title="SehatSathi", page_icon="💚", layout="wide")
+st.markdown("""
+<style>
+  .block-container {max-width: 1180px; padding-top: 2rem; padding-bottom: 3rem;}
+  [data-testid="stMetric"] {background: #f1f8f7; border: 1px solid #d4e8e5; padding: 1rem; border-radius: 12px;}
+  [data-testid="stAlert"] {border-radius: 10px;}
+  h1, h2, h3 {letter-spacing: -0.025em;}
+</style>
+""", unsafe_allow_html=True)
 API = st.sidebar.text_input("Local API URL", "http://localhost:8000")
 OWNER = st.sidebar.text_input("Demo workspace", "demo-family", help="Demo-only workspace label; not real authentication.")
 HEADERS = {"X-Demo-User": OWNER}
