@@ -82,3 +82,19 @@ def test_analysis_report_is_private_and_valid_pdf():
         assert report.status_code == 200
         assert report.content.startswith(b"%PDF")
         assert client.get(f"/api/analyses/{analysis['analysis_id']}/report.pdf").status_code == 401
+
+
+def test_pdf_text_extraction_preserves_page_marker():
+    import io
+    from reportlab.pdfgen import canvas
+    from app.api import extract_text
+
+    stream = io.BytesIO()
+    pdf = canvas.Canvas(stream)
+    pdf.drawString(50, 750, "Room rent limit")
+    pdf.showPage()
+    pdf.drawString(50, 750, "Claim documents")
+    pdf.save()
+    text = extract_text("policy.pdf", stream.getvalue())
+    assert "[PAGE 1]" in text and "Room rent limit" in text
+    assert "[PAGE 2]" in text and "Claim documents" in text
