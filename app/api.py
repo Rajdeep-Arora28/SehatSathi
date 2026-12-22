@@ -251,6 +251,12 @@ def logout(owner: str = Depends(current_owner), authorization: str = Header(...)
     return {"logged_out": True}
 
 
+@app.delete("/api/account")
+def delete_account(owner: str = Depends(current_owner)):
+    store.delete_account(owner)
+    return {"deleted": True}
+
+
 def extract_text(filename: str, content: bytes) -> str:
     suffix = filename.casefold().rsplit(".", 1)[-1] if "." in filename else ""
     if suffix in {"txt", "md", "csv"}:

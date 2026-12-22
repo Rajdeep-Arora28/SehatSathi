@@ -137,3 +137,12 @@ def list_feedback(owner: str):
     with connect() as db:
         rows = db.execute("SELECT id,analysis_id,rating,note,created_at FROM feedback WHERE owner=? ORDER BY created_at DESC LIMIT 100", (owner,)).fetchall()
     return [dict(row) for row in rows]
+
+
+def delete_account(owner: str) -> None:
+    with connect() as db:
+        db.execute("DELETE FROM feedback WHERE owner=?", (owner,))
+        db.execute("DELETE FROM analyses WHERE owner=?", (owner,))
+        db.execute("DELETE FROM documents WHERE owner=?", (owner,))
+        db.execute("DELETE FROM sessions WHERE username=?", (owner,))
+        db.execute("DELETE FROM users WHERE username=?", (owner,))

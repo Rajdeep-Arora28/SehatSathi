@@ -202,3 +202,20 @@ with tabs[3]:
 
     **Does not:** provide production authentication, OCR for scanned images, medical advice, a coverage/payout decision, legal advice, automatic insurer contact, or production-grade privacy/security. The demo workspace label is not authentication. Use synthetic data only.
     """)
+    st.divider()
+    st.subheader("Delete local account and data")
+    st.caption("This permanently removes this local account, its documents, analyses, feedback, and sessions from SQLite.")
+    confirmation = st.text_input("Type DELETE to confirm", key="delete_account_confirmation")
+    if st.button("Delete my account and data", type="secondary"):
+        if confirmation != "DELETE":
+            st.error("Type DELETE exactly to confirm.")
+        else:
+            try:
+                response = request("DELETE", "/api/account")
+                response.raise_for_status()
+                st.session_state["auth_token"] = ""
+                st.session_state["auth_username"] = ""
+                st.success("Local account and associated data deleted.")
+                st.rerun()
+            except requests.RequestException as exc:
+                st.error(f"Account deletion failed: {exc}")
