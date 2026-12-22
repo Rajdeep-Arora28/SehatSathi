@@ -169,6 +169,16 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "sehatsaathi-api"}
 
 
+@app.get("/health/ready")
+def readiness() -> dict[str, str]:
+    try:
+        with store.connect() as db:
+            db.execute("SELECT 1").fetchone()
+        return {"status": "ready", "database": "reachable"}
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Database is unavailable.") from exc
+
+
 @app.post("/api/auth/register")
 def register(request: AuthRequest):
     salt = secrets.token_bytes(16)
