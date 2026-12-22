@@ -88,7 +88,7 @@ with tabs[1]:
                         with st.expander(match["bill_item"]):
                             st.write(match["answer"])
                             for citation in match["citations"]:
-                                st.caption(f"Source: {citation['title']} - extracted section {citation['page']} ({citation['clause_id']})")
+                                st.caption(f"Source: {citation['title']} - page {citation['page']} ({citation['clause_id']})")
                             st.warning("Verify the exact clause in your policy schedule and with the insurer.")
                 else:
                     st.info("No policy clause matched the bill items. No inference is made about coverage.")

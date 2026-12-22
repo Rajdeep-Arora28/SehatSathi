@@ -155,14 +155,14 @@ def health() -> dict[str, str]:
 def extract_text(filename: str, content: bytes) -> str:
     suffix = filename.casefold().rsplit(".", 1)[-1] if "." in filename else ""
     if suffix in {"txt", "md", "csv"}:
-        return content.decode("utf-8-sig", errors="replace")
+        return "[PAGE 1]\n" + content.decode("utf-8-sig", errors="replace")
     if suffix == "pdf":
         try:
             from pypdf import PdfReader
             reader = PdfReader(io.BytesIO(content))
             if len(reader.pages) > 30:
                 raise HTTPException(status_code=413, detail="PDFs are limited to 30 pages in this demo.")
-            return "\n".join(page.extract_text() or "" for page in reader.pages)
+            return "\n\n".join(f"[PAGE {index + 1}]\n{page.extract_text() or ''}" for index, page in enumerate(reader.pages))
         except HTTPException:
             raise
         except Exception as exc:
@@ -215,9 +215,13 @@ def analyze_document(doc_id: str, owner: str = Header(default="demo-family", ali
         full = store.get_document(owner, policy["id"])
         policy_texts.append(full["content"])
         clauses = []
-        for i, paragraph in enumerate(re.split(r"\n\s*\n|(?<=[.!?])\s+", full["content"])):
-            if paragraph.strip():
-                clauses.append(PolicyClause(clause_id=f"{policy['id'][:8]}-{i+1}", title=paragraph.strip()[:70], text=paragraph.strip(), page=i+1))
+        pages = re.findall(r"\[PAGE (\d+)\]\s*(.*?)(?=\[PAGE \d+\]|\Z)", full["content"], flags=re.DOTALL)
+        if not pages:
+            pages = [("1", full["content"])]
+        for page_number, page_text in pages:
+            for i, paragraph in enumerate(re.split(r"\n\s*\n|(?<=[.!?])\s+", page_text)):
+                if paragraph.strip():
+                    clauses.append(PolicyClause(clause_id=f"{policy['id'][:8]}-{page_number}-{i+1}", title=paragraph.strip()[:70], text=paragraph.strip(), page=int(page_number)))
         for item in review.items:
             answer = retrieve_policy(item.description, clauses) if clauses else None
             if answer and answer.citations:
