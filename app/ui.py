@@ -171,6 +171,11 @@ with tabs[2]:
                     st.download_button("Download summary PDF", report.content,
                                        f"sehatsaathi-{analysis['id'][:8]}.pdf", "application/pdf",
                                        key=f"pdf_{analysis['id']}")
+                case_export = request("GET", f"/api/analyses/{analysis['id']}/report.csv")
+                if case_export.ok:
+                    st.download_button("Download full case CSV", case_export.content,
+                                       f"sehatsaathi-case-{analysis['id'][:8]}.csv", "text/csv",
+                                       key=f"csv_{analysis['id']}")
                 rating = st.radio("Was this analysis useful?", ["helpful", "needs-change"], horizontal=True, key=f"rating_{analysis['id']}")
                 note = st.text_input("What should improve?", key=f"note_{analysis['id']}")
                 if st.button("Save feedback", key=f"feedback_{analysis['id']}"):

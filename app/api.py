@@ -373,6 +373,28 @@ def analysis_report(analysis_id: str, owner: str = Depends(current_owner)):
                     headers={"Content-Disposition": "attachment; filename=sehatsaathi-review-summary.pdf"})
 
 
+@app.get("/api/analyses/{analysis_id}/report.csv")
+def analysis_csv(analysis_id: str, owner: str = Depends(current_owner)):
+    analysis = next((a for a in store.list_analyses(owner) if a["id"] == analysis_id), None)
+    if not analysis:
+        raise HTTPException(status_code=404, detail="Analysis not found.")
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["record_type", "description", "amount_inr", "category", "status", "source"])
+    result = analysis["result"]
+    for item in result.get("items", []):
+        writer.writerow(["bill_item", item.get("description"), item.get("amount"), item.get("category"),
+                         "review" if item.get("review_required") else "user_check", result.get("source_label")])
+    for item in result.get("claim_checklist", []):
+        writer.writerow(["claim_checklist", item.get("label"), "", "", item.get("status"), item.get("reason")])
+    for match in result.get("policy_matches", []):
+        for citation in match.get("citations", []):
+            writer.writerow(["policy_reference", match.get("bill_item"), "", "", "human_review",
+                             f"{citation.get('title')} page {citation.get('page')}"])
+    return Response(output.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": "attachment; filename=sehatsaathi-case-export.csv"})
+
+
 @app.post("/api/feedback")
 def feedback(request: FeedbackRequest, owner: str = Depends(current_owner)):
     if request.analysis_id and not any(a["id"] == request.analysis_id for a in store.list_analyses(owner)):
