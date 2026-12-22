@@ -6,6 +6,7 @@ import re
 import hashlib
 import hmac
 import secrets
+import time
 from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 
@@ -16,6 +17,7 @@ from app.rules import category_for
 from app import store
 
 app = FastAPI(title="SehatSathi API", version="0.2.0")
+LOGIN_FAILURES: dict[str, list[float]] = {}
 
 @app.on_event("startup")
 def startup() -> None:
@@ -192,12 +194,19 @@ def register(request: AuthRequest):
 
 @app.post("/api/auth/login")
 def login(request: AuthRequest):
+    now = time.monotonic()
+    failures = [stamp for stamp in LOGIN_FAILURES.get(request.username, []) if now - stamp < 300]
+    if len(failures) >= 5:
+        raise HTTPException(status_code=429, detail="Too many failed attempts. Wait five minutes before trying again.")
     user = store.get_user(request.username)
     if not user:
+        LOGIN_FAILURES[request.username] = failures + [now]
         raise HTTPException(status_code=401, detail="Incorrect username or password.")
     actual = hashlib.pbkdf2_hmac("sha256", request.password.encode(), bytes.fromhex(user["salt"]), 310000).hex()
     if not hmac.compare_digest(actual, user["password_hash"]):
+        LOGIN_FAILURES[request.username] = failures + [now]
         raise HTTPException(status_code=401, detail="Incorrect username or password.")
+    LOGIN_FAILURES.pop(request.username, None)
     token = secrets.token_urlsafe(32)
     expiry = store.create_session(request.username, token)
     return {"access_token": token, "token_type": "bearer", "expires_at": expiry, "username": request.username}
