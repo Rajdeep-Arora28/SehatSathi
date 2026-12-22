@@ -256,6 +256,16 @@ def documents(kind: str | None = None, owner: str = Depends(current_owner)):
     return store.list_documents(owner, kind)
 
 
+@app.get("/api/summary")
+def workspace_summary(owner: str = Depends(current_owner)):
+    docs = store.list_documents(owner)
+    analyses = store.list_analyses(owner)
+    feedback_rows = store.list_feedback(owner)
+    return {"documents": len(docs), "bills": sum(d["kind"] == "bill" for d in docs),
+            "policies": sum(d["kind"] == "policy" for d in docs), "analyses": len(analyses),
+            "feedback": len(feedback_rows), "recent_analyses": analyses[:5]}
+
+
 @app.delete("/api/documents/{doc_id}")
 def delete_document(doc_id: str, owner: str = Depends(current_owner)):
     with store.connect() as db:

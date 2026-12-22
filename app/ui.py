@@ -19,6 +19,17 @@ HEADERS = {"Authorization": f"Bearer {st.session_state['auth_token']}"} if st.se
 st.title("SehatSathi")
 st.subheader("Healthcare expense and insurance navigator")
 st.warning("Synthetic demo only. This is not diagnosis, a coverage decision, legal/financial advice, or a claim submission service.")
+try:
+    summary = requests.get(f"{API}/api/summary", headers=HEADERS, timeout=5)
+    if summary.ok:
+        counts = summary.json()
+        cards = st.columns(4)
+        cards[0].metric("Bills", counts["bills"])
+        cards[1].metric("Policies", counts["policies"])
+        cards[2].metric("Analyses", counts["analyses"])
+        cards[3].metric("Feedback", counts["feedback"])
+except requests.RequestException:
+    pass
 
 def request(method: str, path: str, **kwargs):
     return requests.request(method, f"{API}{path}", headers=HEADERS, timeout=30, **kwargs)
