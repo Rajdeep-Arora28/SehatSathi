@@ -14,3 +14,4 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m compileall -q app evals
       - run: python evals/score_categories.py
+      - run: python evals/score_bill_text.py
