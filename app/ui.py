@@ -142,6 +142,11 @@ with tabs[1]:
 with tabs[2]:
     st.header("Saved analyses")
     try:
+        feedback_summary = request("GET", "/api/feedback").json()
+        f1, f2, f3 = st.columns(3)
+        f1.metric("Feedback entries", feedback_summary["count"])
+        f2.metric("Helpful", feedback_summary["helpful"])
+        f3.metric("Needs change", feedback_summary["needs_change"])
         history = request("GET", "/api/analyses").json()
         for analysis in history:
             result = analysis["result"]

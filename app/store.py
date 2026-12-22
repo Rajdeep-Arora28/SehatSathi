@@ -131,3 +131,9 @@ def session_owner(token: str):
 def delete_session(token: str) -> None:
     with connect() as db:
         db.execute("DELETE FROM sessions WHERE token=?", (token,))
+
+
+def list_feedback(owner: str):
+    with connect() as db:
+        rows = db.execute("SELECT id,analysis_id,rating,note,created_at FROM feedback WHERE owner=? ORDER BY created_at DESC LIMIT 100", (owner,)).fetchall()
+    return [dict(row) for row in rows]

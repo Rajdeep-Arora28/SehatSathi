@@ -300,7 +300,16 @@ def save_review(analysis_id: str, request: ReviewUpdate, owner: str = Depends(cu
 
 @app.post("/api/feedback")
 def feedback(request: FeedbackRequest, owner: str = Depends(current_owner)):
+    if request.analysis_id and not any(a["id"] == request.analysis_id for a in store.list_analyses(owner)):
+        raise HTTPException(status_code=404, detail="Analysis not found.")
     return {"id": store.save_feedback(owner, request.analysis_id, request.rating, request.note)}
+
+
+@app.get("/api/feedback")
+def feedback_history(owner: str = Depends(current_owner)):
+    rows = store.list_feedback(owner)
+    return {"count": len(rows), "helpful": sum(r["rating"] == "helpful" for r in rows),
+            "needs_change": sum(r["rating"] == "needs-change" for r in rows), "entries": rows}
 
 
 @app.post("/api/bills/parse-text", response_model=BillReview)
