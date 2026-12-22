@@ -101,6 +101,19 @@ with tabs[0]:
             st.dataframe(docs, use_container_width=True, hide_index=True)
             options = {f"{d['kind'].title()}: {d['title']} ({d['id'][:8]})": d["id"] for d in docs}
             selected = st.selectbox("Select a document to delete", list(options))
+            if st.button("Preview extracted text"):
+                try:
+                    preview = request("GET", f"/api/documents/{options[selected]}/preview")
+                    preview.raise_for_status()
+                    st.session_state["document_preview"] = preview.json()
+                except requests.RequestException as exc:
+                    st.error(f"Could not load preview: {exc}")
+            if st.session_state.get("document_preview"):
+                preview = st.session_state["document_preview"]
+                st.caption(preview["source_label"])
+                st.code(preview["text"], language="text")
+                if preview["truncated"]:
+                    st.caption("Preview limited to the first 12,000 characters.")
             if st.button("Delete selected document"):
                 res = request("DELETE", f"/api/documents/{options[selected]}")
                 res.raise_for_status()

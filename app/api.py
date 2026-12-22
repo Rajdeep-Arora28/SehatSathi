@@ -295,6 +295,16 @@ def documents(kind: str | None = None, owner: str = Depends(current_owner)):
     return store.list_documents(owner, kind)
 
 
+@app.get("/api/documents/{doc_id}/preview")
+def document_preview(doc_id: str, owner: str = Depends(current_owner)):
+    doc = store.get_document(owner, doc_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    return {"id": doc["id"], "kind": doc["kind"], "title": doc["title"],
+            "text": doc["content"][:12000], "truncated": len(doc["content"]) > 12000,
+            "source_label": "Extracted text preview; verify against the original document."}
+
+
 @app.get("/api/summary")
 def workspace_summary(owner: str = Depends(current_owner)):
     docs = store.list_documents(owner)
