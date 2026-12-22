@@ -146,11 +146,12 @@ def parse_bill_text(text: str, source_label: str = "Pasted text (not OCR)") -> B
 
 def retrieve_policy(question: str, clauses: list[PolicyClause]) -> PolicyAnswer:
     """Small transparent keyword retriever. It does not determine coverage."""
-    words = {w for w in re.findall(r"[a-z0-9]+", question.casefold()) if len(w) > 2}
+    stopwords = {"the", "and", "for", "does", "what", "about", "with", "that", "this", "from", "are", "can", "you"}
+    words = {w for w in re.findall(r"[a-z0-9]+", question.casefold()) if len(w) > 2 and w not in stopwords}
     scored = []
     for clause in clauses:
-        content = f"{clause.title} {clause.text}".casefold()
-        score = sum(1 for word in words if word in content)
+        content_words = set(re.findall(r"[a-z0-9]+", f"{clause.title} {clause.text}".casefold()))
+        score = sum(2 if word in clause.title.casefold() else 1 for word in words if word in content_words)
         if score:
             scored.append((score, clause))
     scored.sort(key=lambda pair: pair[0], reverse=True)
