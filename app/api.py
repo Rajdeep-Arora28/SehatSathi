@@ -240,9 +240,14 @@ def documents(kind: str | None = None, owner: str = Depends(current_owner)):
 @app.delete("/api/documents/{doc_id}")
 def delete_document(doc_id: str, owner: str = Depends(current_owner)):
     with store.connect() as db:
-        cursor = db.execute("DELETE FROM documents WHERE id=? AND owner=?", (doc_id, owner))
-    if cursor.rowcount == 0:
-        raise HTTPException(status_code=404, detail="Document not found.")
+        exists = db.execute("SELECT 1 FROM documents WHERE id=? AND owner=?", (doc_id, owner)).fetchone()
+        if not exists:
+            raise HTTPException(status_code=404, detail="Document not found.")
+        analysis_ids = [row[0] for row in db.execute("SELECT id FROM analyses WHERE document_id=? AND owner=?", (doc_id, owner))]
+        for analysis_id in analysis_ids:
+            db.execute("DELETE FROM feedback WHERE analysis_id=? AND owner=?", (analysis_id, owner))
+        db.execute("DELETE FROM analyses WHERE document_id=? AND owner=?", (doc_id, owner))
+        db.execute("DELETE FROM documents WHERE id=? AND owner=?", (doc_id, owner))
     return {"deleted": True}
 
 

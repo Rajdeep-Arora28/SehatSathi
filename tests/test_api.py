@@ -51,3 +51,18 @@ def test_user_can_save_reviewed_analysis():
         saved = client.put(f"/api/analyses/{analysis.json()['analysis_id']}/review", headers=headers, json={"items": [item]})
         assert saved.status_code == 200
         assert saved.json()["total"] == "125.00"
+
+
+def test_deleting_bill_removes_its_analysis():
+    with TestClient(app) as client:
+        username = "delete_test"
+        registered = client.post("/api/auth/register", json={"username": username, "password": "UniqueDeletePassword1"})
+        token = registered.json()["access_token"] if registered.status_code == 200 else client.post(
+            "/api/auth/login", json={"username": username, "password": "UniqueDeletePassword1"}
+        ).json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        upload = client.post("/api/documents/upload", headers=headers, data={"kind": "bill"}, files={"file": ("bill.txt", b"Room | 150", "text/plain")})
+        doc_id = upload.json()["id"]
+        analysis = client.post(f"/api/documents/{doc_id}/analyze", headers=headers).json()
+        assert client.delete(f"/api/documents/{doc_id}", headers=headers).json()["deleted"]
+        assert all(row["id"] != analysis["analysis_id"] for row in client.get("/api/analyses", headers=headers).json())
