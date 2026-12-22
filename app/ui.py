@@ -11,8 +11,11 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 API = st.sidebar.text_input("Local API URL", "http://localhost:8000")
-OWNER = st.sidebar.text_input("Demo workspace", "demo-family", help="Demo-only workspace label; not real authentication.")
-HEADERS = {"X-Demo-User": OWNER}
+if "auth_token" not in st.session_state:
+    st.session_state["auth_token"] = ""
+if "auth_username" not in st.session_state:
+    st.session_state["auth_username"] = ""
+HEADERS = {"Authorization": f"Bearer {st.session_state['auth_token']}"} if st.session_state["auth_token"] else {}
 st.title("SehatSathi")
 st.subheader("Healthcare expense and insurance navigator")
 st.warning("Synthetic demo only. This is not diagnosis, a coverage decision, legal/financial advice, or a claim submission service.")
@@ -28,6 +31,35 @@ try:
         st.sidebar.error("API is not healthy")
 except requests.RequestException:
     st.sidebar.error("Start the API at localhost:8000")
+
+if not st.session_state["auth_token"]:
+    st.header("Sign in to your local workspace")
+    st.caption("Create a local account. Use a unique password; account data is stored in the local SQLite database.")
+    username = st.text_input("Username", key="auth_user_input")
+    password = st.text_input("Password (10 or more characters)", type="password", key="auth_password_input")
+    auth_col1, auth_col2 = st.columns(2)
+    for col, action, label in [(auth_col1, "login", "Sign in"), (auth_col2, "register", "Create account")]:
+        if col.button(label, use_container_width=True):
+            try:
+                res = requests.post(f"{API}/api/auth/{action}", json={"username": username, "password": password}, timeout=10)
+                if res.ok:
+                    session = res.json()
+                    st.session_state["auth_token"] = session["access_token"]
+                    st.session_state["auth_username"] = session["username"]
+                    st.rerun()
+                st.error(res.json().get("detail", "Could not sign in."))
+            except requests.RequestException as exc:
+                st.error(f"Authentication unavailable: {exc}")
+    st.stop()
+
+st.sidebar.caption(f"Signed in as {st.session_state['auth_username']}")
+if st.sidebar.button("Sign out"):
+    try:
+        requests.post(f"{API}/api/auth/logout", headers=HEADERS, timeout=5)
+    finally:
+        st.session_state["auth_token"] = ""
+        st.session_state["auth_username"] = ""
+        st.rerun()
 
 tabs = st.tabs(["My workspace", "Analyze bill", "History and feedback", "About"])
 with tabs[0]:

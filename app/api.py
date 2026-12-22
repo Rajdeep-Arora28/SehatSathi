@@ -3,10 +3,13 @@ from __future__ import annotations
 import csv
 import io
 import re
+import hashlib
+import hmac
+import secrets
 from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 
-from fastapi import FastAPI, Header, HTTPException, UploadFile, File, Form
+from fastapi import FastAPI, Header, HTTPException, UploadFile, File, Form, Depends
 from pydantic import BaseModel, Field
 from app.rules import category_for
 from app import store
@@ -17,9 +20,13 @@ app = FastAPI(title="SehatSathi API", version="0.2.0")
 def startup() -> None:
     store.init_db()
 
-def current_owner(x_demo_user: str = Header(default="demo-family")) -> str:
-    # Demo identity only. Replace with verified auth before any non-synthetic use.
-    return x_demo_user
+def current_owner(authorization: str | None = Header(default=None)) -> str:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Sign in to use the workspace.")
+    owner = store.session_owner(authorization.removeprefix("Bearer ").strip())
+    if not owner:
+        raise HTTPException(status_code=401, detail="Session expired or invalid. Sign in again.")
+    return owner
 
 
 class BillLine(BaseModel):
@@ -76,6 +83,11 @@ class ChecklistItem(BaseModel):
     label: str
     status: str
     reason: str
+
+
+class AuthRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=40, pattern="^[a-zA-Z0-9_.-]+$")
+    password: str = Field(min_length=10, max_length=200)
 
 
 def parse_bill_text(text: str, source_label: str = "Pasted text (not OCR)") -> BillReview:
@@ -152,6 +164,36 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "sehatsaathi-api"}
 
 
+@app.post("/api/auth/register")
+def register(request: AuthRequest):
+    salt = secrets.token_bytes(16)
+    password_hash = hashlib.pbkdf2_hmac("sha256", request.password.encode(), salt, 310000).hex()
+    if not store.add_user(request.username, password_hash, salt.hex()):
+        raise HTTPException(status_code=409, detail="That username is already in use.")
+    token = secrets.token_urlsafe(32)
+    expiry = store.create_session(request.username, token)
+    return {"access_token": token, "token_type": "bearer", "expires_at": expiry, "username": request.username}
+
+
+@app.post("/api/auth/login")
+def login(request: AuthRequest):
+    user = store.get_user(request.username)
+    if not user:
+        raise HTTPException(status_code=401, detail="Incorrect username or password.")
+    actual = hashlib.pbkdf2_hmac("sha256", request.password.encode(), bytes.fromhex(user["salt"]), 310000).hex()
+    if not hmac.compare_digest(actual, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Incorrect username or password.")
+    token = secrets.token_urlsafe(32)
+    expiry = store.create_session(request.username, token)
+    return {"access_token": token, "token_type": "bearer", "expires_at": expiry, "username": request.username}
+
+
+@app.post("/api/auth/logout")
+def logout(owner: str = Depends(current_owner), authorization: str = Header(...)):
+    store.delete_session(authorization.removeprefix("Bearer ").strip())
+    return {"logged_out": True}
+
+
 def extract_text(filename: str, content: bytes) -> str:
     suffix = filename.casefold().rsplit(".", 1)[-1] if "." in filename else ""
     if suffix in {"txt", "md", "csv"}:
@@ -171,7 +213,7 @@ def extract_text(filename: str, content: bytes) -> str:
 
 
 @app.post("/api/documents/upload")
-async def upload_document(kind: str = Form(...), file: UploadFile = File(...), owner: str = Header(default="demo-family", alias="X-Demo-User")):
+async def upload_document(kind: str = Form(...), file: UploadFile = File(...), owner: str = Depends(current_owner)):
     if kind not in {"bill", "policy"}:
         raise HTTPException(status_code=422, detail="kind must be bill or policy")
     content = await file.read(8 * 1024 * 1024 + 1)
@@ -186,12 +228,12 @@ async def upload_document(kind: str = Form(...), file: UploadFile = File(...), o
 
 
 @app.get("/api/documents")
-def documents(kind: str | None = None, owner: str = Header(default="demo-family", alias="X-Demo-User")):
+def documents(kind: str | None = None, owner: str = Depends(current_owner)):
     return store.list_documents(owner, kind)
 
 
 @app.delete("/api/documents/{doc_id}")
-def delete_document(doc_id: str, owner: str = Header(default="demo-family", alias="X-Demo-User")):
+def delete_document(doc_id: str, owner: str = Depends(current_owner)):
     with store.connect() as db:
         cursor = db.execute("DELETE FROM documents WHERE id=? AND owner=?", (doc_id, owner))
     if cursor.rowcount == 0:
@@ -200,7 +242,7 @@ def delete_document(doc_id: str, owner: str = Header(default="demo-family", alia
 
 
 @app.post("/api/documents/{doc_id}/analyze")
-def analyze_document(doc_id: str, owner: str = Header(default="demo-family", alias="X-Demo-User")):
+def analyze_document(doc_id: str, owner: str = Depends(current_owner)):
     doc = store.get_document(owner, doc_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found.")
@@ -233,12 +275,12 @@ def analyze_document(doc_id: str, owner: str = Header(default="demo-family", ali
 
 
 @app.get("/api/analyses")
-def analyses(owner: str = Header(default="demo-family", alias="X-Demo-User")):
+def analyses(owner: str = Depends(current_owner)):
     return store.list_analyses(owner)
 
 
 @app.post("/api/feedback")
-def feedback(request: FeedbackRequest, owner: str = Header(default="demo-family", alias="X-Demo-User")):
+def feedback(request: FeedbackRequest, owner: str = Depends(current_owner)):
     return {"id": store.save_feedback(owner, request.analysis_id, request.rating, request.note)}
 
 

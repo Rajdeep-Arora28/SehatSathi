@@ -1,6 +1,7 @@
 """Small SQLite store for the local synthetic demonstration."""
 import json
 import os
+from datetime import datetime, timedelta, timezone
 import sqlite3
 from pathlib import Path
 from uuid import uuid4
@@ -29,6 +30,14 @@ def init_db() -> None:
         CREATE TABLE IF NOT EXISTS feedback (
           id TEXT PRIMARY KEY, owner TEXT NOT NULL, analysis_id TEXT,
           rating TEXT NOT NULL, note TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS users (
+          username TEXT PRIMARY KEY, password_hash TEXT NOT NULL, salt TEXT NOT NULL,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS sessions (
+          token TEXT PRIMARY KEY, username TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+          expires_at TEXT NOT NULL
         );
         """)
 
@@ -76,3 +85,42 @@ def save_feedback(owner: str, analysis_id: str | None, rating: str, note: str) -
         db.execute("INSERT INTO feedback(id,owner,analysis_id,rating,note) VALUES(?,?,?,?,?)",
                    (feedback_id, owner, analysis_id, rating, note))
     return feedback_id
+
+
+def add_user(username: str, password_hash: str, salt: str) -> bool:
+    try:
+        with connect() as db:
+            db.execute("INSERT INTO users(username,password_hash,salt) VALUES(?,?,?)", (username, password_hash, salt))
+        return True
+    except sqlite3.IntegrityError:
+        return False
+
+
+def get_user(username: str):
+    with connect() as db:
+        row = db.execute("SELECT username,password_hash,salt FROM users WHERE username=?", (username,)).fetchone()
+    return dict(row) if row else None
+
+
+def create_session(username: str, token: str) -> str:
+    expires = (datetime.now(timezone.utc) + timedelta(hours=12)).isoformat()
+    with connect() as db:
+        db.execute("INSERT INTO sessions(token,username,expires_at) VALUES(?,?,?)", (token, username, expires))
+    return expires
+
+
+def session_owner(token: str):
+    with connect() as db:
+        row = db.execute("SELECT username,expires_at FROM sessions WHERE token=?", (token,)).fetchone()
+    if not row:
+        return None
+    if datetime.fromisoformat(row["expires_at"]) <= datetime.now(timezone.utc):
+        with connect() as db:
+            db.execute("DELETE FROM sessions WHERE token=?", (token,))
+        return None
+    return row["username"]
+
+
+def delete_session(token: str) -> None:
+    with connect() as db:
+        db.execute("DELETE FROM sessions WHERE token=?", (token,))
