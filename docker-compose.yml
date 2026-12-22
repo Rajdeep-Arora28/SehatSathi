@@ -1,0 +1,20 @@
+services:
+  sehatsaathi:
+    build: .
+    image: sehatsaathi:local
+    ports:
+      - "8000:8000"
+      - "8501:8501"
+    environment:
+      SEHATSAATHI_DB: /srv/sehatsaathi/data/sehatsaathi.sqlite3
+    volumes:
+      - sehatsaathi_data:/srv/sehatsaathi/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  sehatsaathi_data:

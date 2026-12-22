@@ -16,8 +16,7 @@ The API docs are at `http://localhost:8000/docs`. The default workspace label is
 
 ## Docker
 
-Build: `docker build -t sehatsaathi:dev .`
-Run: `docker run --rm -p 8000:8000 -p 8501:8501 -v ${PWD}/data:/srv/sehatsaathi/data sehatsaathi:dev`
+Run `docker compose up --build` from the repository root. Docker Compose keeps SQLite in a named local volume.
 
 Open Streamlit at `http://localhost:8501` and the API at `http://localhost:8000`.
 
