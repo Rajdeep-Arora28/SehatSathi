@@ -72,6 +72,8 @@ with tabs[1]:
                 if result["possible_duplicates"]:
                     st.warning("Possible repeated lines need checking against the original: " + ", ".join(result["possible_duplicates"]))
                 st.caption(result["disclaimer"])
+                st.subheader("Claim-readiness checklist")
+                st.dataframe(result["claim_checklist"], use_container_width=True, hide_index=True)
                 if result["policy_matches"]:
                     st.subheader("Potentially relevant policy text")
                     for match in result["policy_matches"]:

@@ -67,6 +67,17 @@ class FeedbackRequest(BaseModel):
     note: str = Field(default="", max_length=2000)
 
 
+class ChecklistRequest(BaseModel):
+    bill_text: str = Field(min_length=1, max_length=20000)
+    policy_text: str = Field(default="", max_length=100000)
+
+
+class ChecklistItem(BaseModel):
+    label: str
+    status: str
+    reason: str
+
+
 def parse_bill_text(text: str, source_label: str = "Pasted text (not OCR)") -> BillReview:
     """Parse synthetic or user-provided rows formatted `description | amount`."""
     items: list[BillLine] = []
@@ -118,6 +129,22 @@ def retrieve_policy(question: str, clauses: list[PolicyClause]) -> PolicyAnswer:
     excerpts = " ".join(f"{c.title}: {c.text}" for c in selected)
     return PolicyAnswer(answer=f"The closest policy text says: {excerpts}", citations=selected,
                         needs_human_review=True)
+
+
+def build_checklist(bill_text: str, policy_text: str = "") -> list[ChecklistItem]:
+    text = bill_text.casefold()
+    policy = policy_text.casefold()
+    checks = [
+        ("Itemised hospital bill", any(x in text for x in ("itemised", "itemized", "invoice", "bill")), "A bill-like title or itemised document text was found."),
+        ("Discharge summary", "discharge summary" in text, "Check the original hospital discharge packet."),
+        ("Prescriptions", "prescription" in text or "prescribed" in text, "Check the treating clinician's documents."),
+        ("Investigation reports", any(x in text for x in ("test report", "investigation report", "lab report")), "Check reports for tests billed."),
+        ("Payment receipts", any(x in text for x in ("receipt", "paid", "payment")), "Check receipts for amounts paid."),
+        ("Claim form", "claim form" in text or "claim form" in policy, "Use the form required by the insurer or TPA."),
+        ("Policy schedule", "schedule" in policy, "Confirm limits and member details against the schedule."),
+    ]
+    return [ChecklistItem(label=label, status="mentioned" if found else "check", reason=("Mentioned in supplied text; verify the actual document." if found else reason))
+            for label, found, reason in checks]
 
 
 @app.get("/health")
@@ -181,11 +208,12 @@ def analyze_document(doc_id: str, owner: str = Header(default="demo-family", ali
         raise HTTPException(status_code=422, detail="Only bill documents can be analyzed here.")
     review = parse_bill_text(doc["content"], source_label=f"{doc['title']} (text extraction; verify original)")
     result = review.model_dump(mode="json")
-    result["analysis_id"] = store.save_analysis(owner, doc_id, result)
     result["policy_matches"] = []
     policies = store.list_documents(owner, "policy")
+    policy_texts = []
     for policy in policies:
         full = store.get_document(owner, policy["id"])
+        policy_texts.append(full["content"])
         clauses = []
         for i, paragraph in enumerate(re.split(r"\n\s*\n|(?<=[.!?])\s+", full["content"])):
             if paragraph.strip():
@@ -195,6 +223,8 @@ def analyze_document(doc_id: str, owner: str = Header(default="demo-family", ali
             if answer and answer.citations:
                 result["policy_matches"].append({"bill_item": item.description, "answer": answer.answer,
                                                   "citations": [c.model_dump() for c in answer.citations], "needs_human_review": True})
+    result["claim_checklist"] = [item.model_dump() for item in build_checklist(doc["content"], "\n".join(policy_texts))]
+    result["analysis_id"] = store.save_analysis(owner, doc_id, result)
     return result
 
 
@@ -216,6 +246,11 @@ def parse_text_bill(request: BillTextRequest) -> BillReview:
 @app.post("/api/policies/retrieve", response_model=PolicyAnswer)
 def policy_retrieve(request: PolicyQuestion) -> PolicyAnswer:
     return retrieve_policy(request.question, request.clauses)
+
+
+@app.post("/api/claims/checklist", response_model=list[ChecklistItem])
+def claim_checklist(request: ChecklistRequest) -> list[ChecklistItem]:
+    return build_checklist(request.bill_text, request.policy_text)
 
 
 @app.post("/api/bills/export.csv")
