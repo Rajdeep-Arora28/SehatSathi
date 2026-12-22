@@ -45,6 +45,7 @@ class BillLine(BaseModel):
     category: str
     review_required: bool = False
     review_reason: str | None = None
+    confidence: float = Field(ge=0, le=1, default=0.7)
 
 
 class BillReview(BaseModel):
@@ -120,7 +121,12 @@ def parse_bill_text(text: str, source_label: str = "Pasted text (not OCR)") -> B
         except InvalidOperation:
             continue
         if description and amount >= 0:
-            items.append(BillLine(description=description, amount=amount, category=category_for(description)))
+            category = category_for(description)
+            unknown = category == "Other"
+            items.append(BillLine(description=description, amount=amount, category=category,
+                                  review_required=unknown,
+                                  review_reason="Category is unclear; confirm it manually." if unknown else None,
+                                  confidence=0.55 if unknown else 0.9))
     if not items:
         raise HTTPException(status_code=422, detail="No readable `description | amount` rows found.")
 
