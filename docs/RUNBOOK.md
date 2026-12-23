@@ -10,7 +10,7 @@ Open `http://localhost:8501`, create a local account, and click **Load synthetic
 
 `render.yaml` defines a single free Docker web service. Set `DATABASE_URL` from a Supabase **Session pooler** connection string on port 5432 in Render's secret prompt. Render starts `app.serve`, which keeps FastAPI private on loopback and exposes Streamlit on Render's `PORT`. Set `SEHATSAATHI_SYNTHETIC_ONLY=true`; the Blueprint already does this. Never put the database connection string in Git or this runbook.
 
-Use the hosted demo only with synthetic sample rows. Custom uploads, free-text bill/policy endpoints, notes, and arbitrary text edits are blocked in both the UI and API. Supabase Free may pause after a week of low activity and does not include backups; Render free services sleep after 15 idle minutes and have ephemeral filesystems. This is a capstone preview, not a reliable production service.
+After deploy, use the hosted demo only with synthetic sample rows. Custom uploads, free-text bill/policy endpoints, notes, and arbitrary text edits are blocked in both the UI and API. Supabase Free may pause after a week of low activity and does not include backups; Render free services sleep after 15 idle minutes and have ephemeral filesystems. This is a capstone preview, not a reliable production service.
 
 ## Expected sample output
 
@@ -37,7 +37,7 @@ SQLite defaults to `data/sehatsaathi.sqlite3`, which is git-ignored. Accounts an
 
 ## Limits
 
-The local SQLite demo has no encryption at rest, hosted identity, OCR, semantic RAG, or independent security review. The Render/Supabase free preview is public but restricted to synthetic records and has free-tier reliability limits. Never use real health/insurance records.
+The local SQLite demo has no encryption at rest, hosted identity, OCR, semantic RAG, or independent security review. When deployed, the Render/Supabase free preview is public but restricted to synthetic records and has free-tier reliability limits. The hosted instance is not live yet. Never use real health/insurance records.
 
 ## Health and observability
 
