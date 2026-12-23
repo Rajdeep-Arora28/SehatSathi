@@ -2,7 +2,7 @@
 
 ## Status
 
-**The app is a polished synthetic-data capstone demo.** It now has a free-tier public deployment configuration and an optional PostgreSQL backend, but it is not safe to describe as a production health-data service. No hosted account is connected and no public URL has been created yet.
+**The app is a polished synthetic-data capstone demo.** It now has a free-tier public deployment configuration and an optional PostgreSQL backend, but it is not safe to describe as a production health-data service. The Render Blueprint and public URL have not been created yet.
 
 | Capstone area | Implemented here | Production gap |
 |---|---|---|
@@ -32,13 +32,12 @@ flowchart LR
   Browser[Browser over HTTPS] --> Render[Render free Docker web service]
   Render --> UI[Streamlit on PORT]
   UI --> API[FastAPI on loopback]
-  API --> Pooler[Supabase session pooler over TLS]
-  Pooler --> PG[(Supabase Free PostgreSQL)]
+  API --> PG[(Render Free PostgreSQL)]
 ```
 
-The deployment config uses `DATABASE_URL` for PostgreSQL and keeps the database password in Render's secret environment prompt. Use the Supabase shared **Session pooler** string on port `5432`; it is IPv4-compatible. Do not put that string in GitHub or a message.
+The Blueprint provisions the database and links its private connection string to `DATABASE_URL` with a Render `fromDatabase` reference. Both resources use the same region, so the app connects over Render's private network. Render manages the database password; it is not stored in the repository.
 
-This free configuration is suitable for a public capstone walkthrough with synthetic examples only. Render free web services sleep after 15 minutes without traffic and have ephemeral filesystems. Supabase Free can pause a project after a week of low activity, has a 500 MB database limit, and does not include backups. Avoid adding a payment method; providers can pause/suspend a service at limits instead of allowing paid overage. Check current terms in [Render's free-service documentation](https://render.com/docs/free), [Supabase's pause documentation](https://supabase.com/docs/guides/platform/free-project-pausing), and [Supabase pricing](https://supabase.com/pricing).
+This free configuration is suitable for a public capstone walkthrough with synthetic examples only. Render free web services sleep after 15 minutes without traffic and have ephemeral filesystems. The free Postgres database has a 1 GB limit, expires after 30 days, and has no backups or managed connection pooling. Export any demo records you want to preserve before expiry. Do not upgrade to a paid plan or use real health records. Check [Render's current free-service limits](https://render.com/docs/free) and [PostgreSQL connection guidance](https://render.com/docs/postgresql-creating-connecting).
 
 ## AWS path for a later production service
 
@@ -53,7 +52,7 @@ The target described in the project discussion is ECS on Fargate, ECR, a public 
 7. **Run a privacy and security review.** Threat-model uploads and exports, test cross-account access, dependency and container scanning, TLS and secret handling, deletion, retention, and incident response. Obtain appropriate legal/privacy review for the intended location and data type.
 8. **Automate deployment safely.** Extend CI to deploy immutable image digests to ECR and ECS only after checks pass; require protected GitHub environment approval for production rollout and preserve a rollback path.
 
-The current code does not implement the RDS, S3, Cognito, CloudWatch, or ECS parts. The free Render/Supabase path is not equivalent to that production architecture. Shipping the free public demo does not make it a safe service for real health data.
+The current code does not implement the RDS, S3, Cognito, CloudWatch, or ECS parts. The free Render path is not equivalent to that production architecture. Shipping the free public demo does not make it a safe service for real health data.
 
 ## AI/RAG gate
 
@@ -71,7 +70,7 @@ The current policy matcher is transparent keyword overlap, not AI or RAG. It can
 | Variable | Purpose | Local default |
 |---|---|---|
 | `SEHATSAATHI_DB` | SQLite database path | `data/sehatsaathi.sqlite3` |
-| `DATABASE_URL` | Optional PostgreSQL connection string; use Supabase Session pooler on port 5432 | unset, so local SQLite is used |
+| `DATABASE_URL` | Optional PostgreSQL connection string; Render Blueprint supplies its internal database URL | unset, so local SQLite is used |
 | `SEHATSAATHI_DB_SSLMODE` | PostgreSQL TLS mode | `require` |
 | `SEHATSAATHI_API_URL` | API URL used by Streamlit | `http://localhost:8000` |
 | `SEHATSAATHI_SYNTHETIC_ONLY` | Reject custom document/text/note inputs; constrain review edits to sample rows | `false` locally; set `true` for public demo |
@@ -82,9 +81,9 @@ Hosted values must be supplied through the deployment environment and never stor
 
 ## What is still needed to publish the free demo
 
-- A signed-in Render account and free Supabase project, connected in the provider dashboards.
-- Copy the Supabase Session pooler connection string into the Render Blueprint's `DATABASE_URL` secret prompt. Do not paste credentials into chat or commit them.
+- A signed-in Render account.
+- Create the Blueprint from GitHub and review that it provisions only the free web service and free database. The Blueprint wires the internal connection automatically.
 - Keep `SEHATSAATHI_SYNTHETIC_ONLY=true` and avoid adding a payment method or accepting paid plan upgrades.
 - Verify the hosted health check and synthetic sample flow after deploy.
 
-The browser/account setup has not been completed because no Render or Supabase account connection is available in this workspace. Until those are connected, the local Compose app and CI remain the runnable environment.
+The Render login is available, but the Blueprint has not been created yet. Until the Render Blueprint is deployed, the local app and CI remain the runnable environments.

@@ -33,7 +33,12 @@ jobs:
           assert service["plan"] == "free"
           assert env["SEHATSAATHI_SYNTHETIC_ONLY"] == "true"
           assert env["SEHATSAATHI_REQUIRE_POSTGRES"] == "true"
-          assert env["DATABASE_URL"] is None
+          database_url = next(item for item in service["envVars"] if item["key"] == "DATABASE_URL")
+          database = yaml.safe_load(open("render.yaml", encoding="utf-8"))["databases"][0]
+          assert database["plan"] == "free"
+          assert database["name"] == "sehatsaathi-db"
+          assert database_url["fromDatabase"] == {"name": database["name"], "property": "connectionString"}
+          assert service["region"] == database["region"]
           PY
       - uses: docker/build-push-action@v6
         with:

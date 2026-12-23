@@ -20,14 +20,14 @@ Run `docker compose up --build` from the repository root. Open Streamlit at `htt
 
 ## Free public demo setup
 
-The repo includes a Render Blueprint at `render.yaml`. It runs one Docker web service on Render's free tier and expects a Supabase PostgreSQL connection string in the secret `DATABASE_URL` setting. Use the Supabase **Session pooler** string on port `5432`; this works over IPv4 from Render. The service starts with `SEHATSAATHI_SYNTHETIC_ONLY=true`: custom uploads, free-text bill/policy inputs and feedback notes are disabled, and reviews can only save edits to bundled sample rows.
+The repo includes a Render Blueprint at `render.yaml`. It provisions a free Docker web service and a free Render PostgreSQL database in the same region, then injects the database's private connection string into `DATABASE_URL`. The service starts with `SEHATSAATHI_SYNTHETIC_ONLY=true`: custom uploads, free-text bill/policy inputs and feedback notes are disabled, and reviews can only save edits to bundled sample rows.
 
-1. Create a free Supabase project and copy its Session pooler connection string from the Connect dialog.
-2. Create a Render Blueprint from this public GitHub repository and enter the connection string into Render's secret prompt. Never commit it or paste it into chat.
-3. Render builds the Docker image, creates the schema on startup and publishes an HTTPS `onrender.com` URL.
+1. In Render, create a Blueprint from this public GitHub repository and select the included `render.yaml`.
+2. Review that it creates one free web service and one free Postgres database; do not choose an upgrade.
+3. Render builds the Docker image, links the database internally, creates the schema on startup and publishes an HTTPS `onrender.com` URL.
 4. Confirm the service health check passes and complete the synthetic sample walkthrough.
 
-The free deployment is for a capstone demo only. Render free services sleep after 15 minutes idle and have an ephemeral filesystem; Supabase Free can pause after a week of low database activity, has a 500 MB database limit, and does not include backups. Do not add a payment method or real health records. Review the providers' current limits in [Render's free-instance guide](https://render.com/docs/free), [Supabase's free-project pausing guide](https://supabase.com/docs/guides/platform/free-project-pausing), and [Supabase pricing](https://supabase.com/pricing).
+The free deployment is for a capstone demo only. Render free web services sleep after 15 minutes idle and have an ephemeral filesystem. The free Render database has 1 GB storage, no backups, and expires after 30 days; export any demo records you want to preserve before expiry. Do not upgrade to a paid plan or use real health records. Review [Render's current free-instance limits](https://render.com/docs/free).
 
 ## Included features
 
@@ -46,7 +46,7 @@ The free deployment is for a capstone demo only. Render free services sleep afte
 
 Use synthetic documents only. Local SQLite is not encrypted at rest. Local account controls are suitable for a development demo, not a production health-data service. In public synthetic-only mode, custom documents and free-text entries are rejected by both UI and API. Session rate limiting and metrics are process-local; there is no independent security review or automated retention system. Do not upload real patient/insurance records.
 
-Scanned-image OCR, semantic RAG/LLM, external insurer/Google integration, production identity, and production privacy controls are not implemented. A free Render/Supabase public-demo configuration is present, but no hosted deployment is live yet. Keyword policy lookup can miss relevant clauses. Confirm the full policy and contact the insurer for decisions.
+Scanned-image OCR, semantic RAG/LLM, external insurer/Google integration, production identity, and production privacy controls are not implemented. A free Render public-demo configuration is present, but no hosted deployment is live yet. Keyword policy lookup can miss relevant clauses. Confirm the full policy and contact the insurer for decisions.
 
 The repository has Dockerized local deployment, a free public demo configuration, and CI checks, but it is not a production health-data service. The free-tier limits and exact production blockers are documented in [`docs/PRODUCTION_READINESS.md`](docs/PRODUCTION_READINESS.md).
 
