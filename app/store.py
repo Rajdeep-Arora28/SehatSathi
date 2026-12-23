@@ -1,16 +1,74 @@
-"""Small SQLite store for the local synthetic demonstration."""
-import json
+"""SQLite local storage with an optional PostgreSQL deployment backend."""
 import hashlib
+import json
 import os
-from datetime import datetime, timedelta, timezone
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
 DB_PATH = Path(os.getenv("SEHATSAATHI_DB", "data/sehatsaathi.sqlite3"))
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS documents (
+  id TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL,
+  title TEXT NOT NULL, content TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS analyses (
+  id TEXT PRIMARY KEY, owner TEXT NOT NULL, document_id TEXT,
+  result_json TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS feedback (
+  id TEXT PRIMARY KEY, owner TEXT NOT NULL, analysis_id TEXT,
+  rating TEXT NOT NULL, note TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS users (
+  username TEXT PRIMARY KEY, password_hash TEXT NOT NULL, salt TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY, username TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS documents_owner_created ON documents(owner, created_at DESC);
+CREATE INDEX IF NOT EXISTS analyses_owner_created ON analyses(owner, created_at DESC);
+CREATE INDEX IF NOT EXISTS feedback_owner_created ON feedback(owner, created_at DESC);
+"""
 
 
-def connect() -> sqlite3.Connection:
+class PostgresConnection:
+    """Small connection adapter so store queries share SQLite-style placeholders."""
+
+    def __init__(self, connection):
+        self.connection = connection
+
+    def execute(self, statement: str, params=()):
+        return self.connection.execute(statement.replace("?", "%s"), params)
+
+    def __enter__(self):
+        self.connection.__enter__()
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            return self.connection.__exit__(exc_type, exc_value, traceback)
+        finally:
+            self.connection.close()
+
+
+def connect():
+    if DATABASE_URL:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        connection = psycopg.connect(
+            DATABASE_URL,
+            connect_timeout=10,
+            sslmode=os.getenv("SEHATSAATHI_DB_SSLMODE", "require"),
+            row_factory=dict_row,
+        )
+        return PostgresConnection(connection)
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(DB_PATH, timeout=10)
     db.execute("PRAGMA foreign_keys = ON")
@@ -20,34 +78,16 @@ def connect() -> sqlite3.Connection:
 
 
 def init_db() -> None:
+    if DATABASE_URL:
+        with connect() as db:
+            for statement in SCHEMA_SQL.split(";"):
+                if statement.strip():
+                    db.execute(statement)
+        return
     with connect() as db:
         db.execute("PRAGMA journal_mode = WAL")
         db.execute("PRAGMA synchronous = NORMAL")
-        db.executescript("""
-        CREATE TABLE IF NOT EXISTS documents (
-          id TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL,
-          title TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        );
-        CREATE TABLE IF NOT EXISTS analyses (
-          id TEXT PRIMARY KEY, owner TEXT NOT NULL, document_id TEXT,
-          result_json TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        );
-        CREATE TABLE IF NOT EXISTS feedback (
-          id TEXT PRIMARY KEY, owner TEXT NOT NULL, analysis_id TEXT,
-          rating TEXT NOT NULL, note TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        );
-        CREATE TABLE IF NOT EXISTS users (
-          username TEXT PRIMARY KEY, password_hash TEXT NOT NULL, salt TEXT NOT NULL,
-          created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        );
-        CREATE TABLE IF NOT EXISTS sessions (
-          token TEXT PRIMARY KEY, username TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
-          expires_at TEXT NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS documents_owner_created ON documents(owner, created_at DESC);
-        CREATE INDEX IF NOT EXISTS analyses_owner_created ON analyses(owner, created_at DESC);
-        CREATE INDEX IF NOT EXISTS feedback_owner_created ON feedback(owner, created_at DESC);
-        """)
+        db.executescript(SCHEMA_SQL)
 
 
 def save_document(owner: str, kind: str, title: str, content: str) -> str:
@@ -107,8 +147,10 @@ def add_user(username: str, password_hash: str, salt: str) -> bool:
         with connect() as db:
             db.execute("INSERT INTO users(username,password_hash,salt) VALUES(?,?,?)", (username, password_hash, salt))
         return True
-    except sqlite3.IntegrityError:
-        return False
+    except Exception as exc:
+        if isinstance(exc, sqlite3.IntegrityError) or getattr(exc, "sqlstate", None) == "23505":
+            return False
+        raise
 
 
 def get_user(username: str):

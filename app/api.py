@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+from collections import deque
 import hashlib
 import hmac
 import io
@@ -37,10 +38,13 @@ app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_credenti
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 logger = logging.getLogger("sehatsaathi.api")
 LOGIN_FAILURES: dict[str, list[float]] = {}
+PUBLIC_AUTH_ATTEMPTS: deque[float] = deque()
+PUBLIC_AUTH_LOCK = Lock()
 METRIC_LOCK = Lock()
 REQUEST_METRICS = {"requests": 0, "server_errors": 0, "duration_ms_total": 0.0, "duration_ms_max": 0.0}
 LOGIN_FAILURE_WINDOW_SECONDS = 300
 MAX_LOGIN_TRACKED_USERNAMES = 5000
+SYNTHETIC_ONLY = os.getenv("SEHATSAATHI_SYNTHETIC_ONLY", "false").casefold() in {"1", "true", "yes"}
 DUMMY_SALT = bytes.fromhex("c4d7b77f25e4a7c56e5ad278f88ddc1e")
 DUMMY_PASSWORD_HASH = hashlib.pbkdf2_hmac("sha256", b"not-a-real-password", DUMMY_SALT, 310000).hex()
 
@@ -94,12 +98,29 @@ def current_owner(authorization: str | None = Header(default=None)) -> str:
     return owner
 
 
+def require_custom_text_enabled() -> None:
+    if SYNTHETIC_ONLY:
+        raise HTTPException(status_code=403, detail="This public demo accepts only the bundled synthetic examples; custom health text is disabled.")
+
+
+def limit_public_auth_attempts() -> None:
+    if not SYNTHETIC_ONLY:
+        return
+    now = time.monotonic()
+    with PUBLIC_AUTH_LOCK:
+        while PUBLIC_AUTH_ATTEMPTS and now - PUBLIC_AUTH_ATTEMPTS[0] >= 60:
+            PUBLIC_AUTH_ATTEMPTS.popleft()
+        if len(PUBLIC_AUTH_ATTEMPTS) >= 20:
+            raise HTTPException(status_code=429, detail="The public demo has reached its sign-in limit. Wait one minute and try again.")
+        PUBLIC_AUTH_ATTEMPTS.append(now)
+
+
 class BillLine(BaseModel):
-    description: str
+    description: str = Field(min_length=1, max_length=180)
     amount: Decimal
-    category: str
+    category: str = Field(min_length=1, max_length=60)
     review_required: bool = False
-    review_reason: str | None = None
+    review_reason: str | None = Field(default=None, max_length=500)
     confidence: float = Field(ge=0, le=1, default=0.7)
 
 
@@ -275,6 +296,7 @@ def readiness() -> dict[str, str]:
 
 @app.post("/api/auth/register")
 def register(request: AuthRequest):
+    limit_public_auth_attempts()
     salt = secrets.token_bytes(16)
     password_hash = hashlib.pbkdf2_hmac("sha256", request.password.encode(), salt, 310000).hex()
     if not store.add_user(request.username, password_hash, salt.hex()):
@@ -286,6 +308,7 @@ def register(request: AuthRequest):
 
 @app.post("/api/auth/login")
 def login(request: AuthRequest):
+    limit_public_auth_attempts()
     now = time.monotonic()
     failures = [stamp for stamp in LOGIN_FAILURES.get(request.username, []) if now - stamp < LOGIN_FAILURE_WINDOW_SECONDS]
     if len(failures) >= 5:
@@ -341,6 +364,7 @@ def extract_text(filename: str, content: bytes) -> str:
 
 @app.post("/api/documents/upload")
 async def upload_document(kind: str = Form(...), file: UploadFile = File(...), owner: str = Depends(current_owner)):
+    require_custom_text_enabled()
     if kind not in {"bill", "policy"}:
         raise HTTPException(status_code=422, detail="kind must be bill or policy")
     content = await file.read(8 * 1024 * 1024 + 1)
@@ -405,7 +429,7 @@ def delete_document(doc_id: str, owner: str = Depends(current_owner)):
         exists = db.execute("SELECT 1 FROM documents WHERE id=? AND owner=?", (doc_id, owner)).fetchone()
         if not exists:
             raise HTTPException(status_code=404, detail="Document not found.")
-        analysis_ids = [row[0] for row in db.execute("SELECT id FROM analyses WHERE document_id=? AND owner=?", (doc_id, owner))]
+        analysis_ids = [row["id"] for row in db.execute("SELECT id FROM analyses WHERE document_id=? AND owner=?", (doc_id, owner))]
         for analysis_id in analysis_ids:
             db.execute("DELETE FROM feedback WHERE analysis_id=? AND owner=?", (analysis_id, owner))
         db.execute("DELETE FROM analyses WHERE document_id=? AND owner=?", (doc_id, owner))
@@ -453,6 +477,15 @@ def analyses(owner: str = Depends(current_owner)):
 
 @app.put("/api/analyses/{analysis_id}/review")
 def save_review(analysis_id: str, request: ReviewUpdate, owner: str = Depends(current_owner)):
+    if SYNTHETIC_ONLY:
+        sample_path = Path(__file__).resolve().parent.parent / "data" / "synthetic" / "sample_bill.txt"
+        sample_items = parse_bill_text(sample_path.read_text(encoding="utf-8")).items
+        allowed_categories = {item.description: item.category for item in sample_items}
+        allowed_reasons = {item.review_reason for item in sample_items}
+        if any(item.description not in allowed_categories
+               or item.category != allowed_categories.get(item.description)
+               or item.review_reason not in allowed_reasons for item in request.items):
+            raise HTTPException(status_code=403, detail="The hosted demo only saves edits to bundled synthetic sample rows.")
     history = store.list_analyses(owner)
     analysis = next((a for a in history if a["id"] == analysis_id), None)
     if not analysis:
@@ -530,6 +563,8 @@ def analysis_csv(analysis_id: str, owner: str = Depends(current_owner)):
 
 @app.post("/api/feedback")
 def feedback(request: FeedbackRequest, owner: str = Depends(current_owner)):
+    if SYNTHETIC_ONLY and request.note.strip():
+        raise HTTPException(status_code=403, detail="Free-text feedback is disabled in the synthetic public demo.")
     if request.analysis_id and not any(a["id"] == request.analysis_id for a in store.list_analyses(owner)):
         raise HTTPException(status_code=404, detail="Analysis not found.")
     return {"id": store.save_feedback(owner, request.analysis_id, request.rating, request.note)}
@@ -544,21 +579,25 @@ def feedback_history(owner: str = Depends(current_owner)):
 
 @app.post("/api/bills/parse-text", response_model=BillReview)
 def parse_text_bill(request: BillTextRequest, owner: str = Depends(current_owner)) -> BillReview:
+    require_custom_text_enabled()
     return parse_bill_text(request.text)
 
 
 @app.post("/api/policies/retrieve", response_model=PolicyAnswer)
 def policy_retrieve(request: PolicyQuestion, owner: str = Depends(current_owner)) -> PolicyAnswer:
+    require_custom_text_enabled()
     return retrieve_policy(request.question, request.clauses)
 
 
 @app.post("/api/claims/checklist", response_model=list[ChecklistItem])
 def claim_checklist(request: ChecklistRequest, owner: str = Depends(current_owner)) -> list[ChecklistItem]:
+    require_custom_text_enabled()
     return build_checklist(request.bill_text, request.policy_text)
 
 
 @app.post("/api/bills/export.csv")
 def bill_export(request: BillTextRequest, owner: str = Depends(current_owner)) -> dict[str, str]:
+    require_custom_text_enabled()
     review = parse_bill_text(request.text)
     output = io.StringIO()
     writer = csv.writer(output)

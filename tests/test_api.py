@@ -1,8 +1,12 @@
 from fastapi.testclient import TestClient
 from uuid import uuid4
 import hashlib
+from collections import deque
+import time
 
 from app.api import app, build_checklist, parse_bill_text, retrieve_policy, PolicyClause
+from app import api as api_module
+from app import serve
 from app import store
 
 
@@ -131,7 +135,7 @@ def test_session_tokens_are_hashed_at_rest():
         account = client.post("/api/auth/register", json={"username": username, "password": "UniqueTokenPassword1"}).json()
         token = account["access_token"]
         with store.connect() as db:
-            stored = [row[0] for row in db.execute("SELECT token FROM sessions WHERE username=?", (username,))]
+            stored = [row["token"] for row in db.execute("SELECT token FROM sessions WHERE username=?", (username,))]
         assert hashlib.sha256(token.encode()).hexdigest() in stored
         assert token not in stored
         assert client.get("/api/documents", headers={"Authorization": f"Bearer {token}"}).status_code == 200
@@ -147,6 +151,78 @@ def test_synthetic_sample_workspace_load_is_idempotent():
         assert first.status_code == 200 and first.json()["synthetic_only"] is True
         assert {row["id"] for row in first.json()["documents"]} == {row["id"] for row in second.json()["documents"]}
         assert {row["kind"] for row in client.get("/api/documents", headers=headers).json()} == {"bill", "policy"}
+
+
+def test_public_demo_mode_blocks_custom_health_text_and_free_text_notes(monkeypatch):
+    monkeypatch.setattr(api_module, "SYNTHETIC_ONLY", True)
+    with TestClient(app) as client:
+        username = f"public{uuid4().hex[:8]}"
+        account = client.post("/api/auth/register", json={"username": username, "password": "UniquePublicModePassword1"}).json()
+        headers = {"Authorization": "Bearer " + account["access_token"]}
+        assert client.post("/api/bills/parse-text", headers=headers, json={"text": "Room | 100"}).status_code == 403
+        assert client.post("/api/policies/retrieve", headers=headers, json={
+            "question": "room rent", "clauses": [{"clause_id": "c1", "title": "Room rent", "text": "Limit applies", "page": 1}]
+        }).status_code == 403
+        assert client.post("/api/claims/checklist", headers=headers, json={"bill_text": "Invoice | 100"}).status_code == 403
+        assert client.post("/api/bills/export.csv", headers=headers, json={"text": "Room | 100"}).status_code == 403
+        assert client.post("/api/feedback", headers=headers, json={"rating": "helpful", "note": "Contains private details"}).status_code == 403
+        assert client.post("/api/documents/upload", headers=headers, data={"kind": "bill"},
+                           files={"file": ("bill.txt", b"Room | 100", "text/plain")}).status_code == 403
+        sample = client.post("/api/demo/sample-workspace", headers=headers).json()
+        bill_id = next(row["id"] for row in sample["documents"] if row["kind"] == "bill")
+        analysis = client.post(f"/api/documents/{bill_id}/analyze", headers=headers).json()
+        safe_rows = [dict(item) for item in analysis["items"]]
+        unsafe_rows = [dict(item) for item in safe_rows]
+        unsafe_rows[0]["description"] = "Real patient name and procedure"
+        assert client.put(f"/api/analyses/{analysis['analysis_id']}/review", headers=headers,
+                          json={"items": unsafe_rows}).status_code == 403
+        safe_rows[0]["amount"] = "2600.00"
+        assert client.put(f"/api/analyses/{analysis['analysis_id']}/review", headers=headers,
+                          json={"items": safe_rows}).status_code == 200
+        monkeypatch.setattr(api_module, "PUBLIC_AUTH_ATTEMPTS", deque([time.monotonic()] * 20))
+        assert client.post("/api/auth/register", json={
+            "username": f"limited{uuid4().hex[:8]}", "password": "UniqueLimitPassword123"
+        }).status_code == 429
+
+
+def test_postgres_connection_adapter_translates_placeholders_and_closes():
+    from app.store import PostgresConnection
+
+    class FakeConnection:
+        def __init__(self):
+            self.statement = None
+            self.params = None
+            self.closed = False
+
+        def execute(self, statement, params):
+            self.statement = statement
+            self.params = params
+            return "cursor"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_value, traceback):
+            return False
+
+        def close(self):
+            self.closed = True
+
+    raw = FakeConnection()
+    connection = PostgresConnection(raw)
+    assert connection.execute("SELECT id FROM documents WHERE owner=? AND id=?", ("a", "b")) == "cursor"
+    assert raw.statement == "SELECT id FROM documents WHERE owner=%s AND id=%s"
+    assert raw.params == ("a", "b")
+    with connection as db:
+        assert db is connection
+    assert raw.closed
+
+
+def test_hosted_startup_refuses_ephemeral_sqlite_when_postgres_is_required(monkeypatch, capsys):
+    monkeypatch.setenv("SEHATSAATHI_REQUIRE_POSTGRES", "true")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    assert serve.main() == 2
+    assert "refusing ephemeral SQLite storage" in capsys.readouterr().err
 
 
 def test_documents_are_isolated_between_accounts():

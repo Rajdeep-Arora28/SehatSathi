@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: sehatsaathi-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SEHATSAATHI_DB_SSLMODE
+        value: require
+      - key: SEHATSAATHI_REQUIRE_POSTGRES
+        value: "true"
+      - key: SEHATSAATHI_SYNTHETIC_ONLY
+        value: "true"
+      - key: SEHATSAATHI_ALLOWED_HOSTS
+        value: "localhost,127.0.0.1,*.onrender.com"
+      - key: SEHATSAATHI_UI_BIND_ADDRESS
+        value: 0.0.0.0

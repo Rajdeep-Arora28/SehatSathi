@@ -31,6 +31,7 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 API = st.sidebar.text_input("API URL", os.getenv("SEHATSAATHI_API_URL", "http://localhost:8000"))
+SYNTHETIC_ONLY = os.getenv("SEHATSAATHI_SYNTHETIC_ONLY", "false").casefold() in {"1", "true", "yes"}
 language = st.sidebar.selectbox("Language / भाषा", ["English", "Hindi"])
 copy = TEXT[language]
 if "auth_token" not in st.session_state:
@@ -84,7 +85,10 @@ if not st.session_state["auth_token"]:
         <div class="ss-step"><strong>02 · Review the details</strong>Check the bill total, duplicate prompts, and cited policy pages.</div><br>
         <div class="ss-step"><strong>03 · Keep control</strong>Edit the result yourself and export a clear review summary.</div>
         """, unsafe_allow_html=True)
-        st.info("Privacy-first demo: use synthetic documents only. Uploaded text stays in the configured local database.")
+        if SYNTHETIC_ONLY:
+            st.warning("Public demo uses synthetic examples only. Custom uploads and free-text notes are disabled. Do not enter real health information.")
+        else:
+            st.info("Local demo: use synthetic documents unless you have configured appropriate privacy and security controls.")
     with auth_right:
         st.header("Your workspace")
         st.caption("Create an account for this demo or return to your saved workspace.")
@@ -144,18 +148,21 @@ with tabs[0]:
         except requests.RequestException as exc:
             st.error(f"Could not load sample workspace: {exc}")
     sample_note.caption("A ready-to-try bill and policy appear below. The button is safe to use more than once.")
-    col1, col2 = st.columns(2)
-    for col, kind, label in [(col1, "bill", "Hospital bill"), (col2, "policy", "Insurance policy")]:
-        with col:
-            st.subheader(label)
-            upload = st.file_uploader(f"Upload {kind} (TXT, MD, CSV, or text PDF)", type=["txt", "md", "csv", "pdf"], key=f"upload_{kind}")
-            if upload and st.button(f"Save {kind}", key=f"save_{kind}"):
-                try:
-                    res = request("POST", "/api/documents/upload", data={"kind": kind}, files={"file": (upload.name, upload.getvalue(), upload.type or "application/octet-stream")})
-                    res.raise_for_status()
-                    st.success(f"Saved {upload.name}; extracted {res.json()['characters_extracted']} characters.")
-                except requests.RequestException as exc:
-                    st.error(f"Upload failed: {exc}")
+    if SYNTHETIC_ONLY:
+        st.info("This hosted free-tier demo stores only its bundled synthetic bill and policy. Personal file uploads are disabled.")
+    else:
+        col1, col2 = st.columns(2)
+        for col, kind, label in [(col1, "bill", "Hospital bill"), (col2, "policy", "Insurance policy")]:
+            with col:
+                st.subheader(label)
+                upload = st.file_uploader(f"Upload {kind} (TXT, MD, CSV, or text PDF)", type=["txt", "md", "csv", "pdf"], key=f"upload_{kind}")
+                if upload and st.button(f"Save {kind}", key=f"save_{kind}"):
+                    try:
+                        res = request("POST", "/api/documents/upload", data={"kind": kind}, files={"file": (upload.name, upload.getvalue(), upload.type or "application/octet-stream")})
+                        res.raise_for_status()
+                        st.success(f"Saved {upload.name}; extracted {res.json()['characters_extracted']} characters.")
+                    except requests.RequestException as exc:
+                        st.error(f"Upload failed: {exc}")
     try:
         docs = request("GET", "/api/documents").json()
         if docs:
@@ -190,7 +197,8 @@ with tabs[0]:
             st.caption("No saved documents yet. Upload a synthetic example above.")
     except requests.RequestException as exc:
         st.error(f"Could not load documents: {exc}")
-    st.markdown("**Quick start:** the synthetic examples are in `data/synthetic/`. Upload `sample_policy.txt` and `sample_bill.txt`.")
+    if not SYNTHETIC_ONLY:
+        st.markdown("**Quick start:** click the sample pack above, or upload `sample_policy.txt` and `sample_bill.txt` from `data/synthetic/`.")
 
 with tabs[1]:
     st.header(copy["bill_review"])
@@ -206,7 +214,13 @@ with tabs[1]:
             result = st.session_state.get("analysis")
             if result:
                 st.caption(result["source_label"])
-                edited = st.data_editor(result["items"], num_rows="dynamic", use_container_width=True, key="review_items")
+                edited = st.data_editor(
+                    result["items"],
+                    num_rows="fixed" if SYNTHETIC_ONLY else "dynamic",
+                    disabled=["description", "category", "review_reason", "confidence"] if SYNTHETIC_ONLY else [],
+                    use_container_width=True,
+                    key="review_items",
+                )
                 reviewed_total = sum(float(row.get("amount", 0)) for row in edited)
                 st.metric("Total after your edits", f"₹{reviewed_total:,.2f}")
                 if st.button(copy["save_review"]):
@@ -280,7 +294,7 @@ with tabs[2]:
                                        f"sehatsaathi-case-{analysis['id'][:8]}.csv", "text/csv",
                                        key=f"csv_{analysis['id']}")
                 rating = st.radio("Was this analysis useful?", ["helpful", "needs-change"], horizontal=True, key=f"rating_{analysis['id']}")
-                note = st.text_input("What should improve?", key=f"note_{analysis['id']}")
+                note = "" if SYNTHETIC_ONLY else st.text_input("What should improve?", key=f"note_{analysis['id']}")
                 if st.button("Save feedback", key=f"feedback_{analysis['id']}"):
                     res = request("POST", "/api/feedback", json={"analysis_id": analysis["id"], "rating": rating, "note": note})
                     res.raise_for_status()
