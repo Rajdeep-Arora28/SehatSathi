@@ -2,7 +2,7 @@
 
 ## Status
 
-**The app is a polished synthetic-data capstone demo.** It now has a free-tier public deployment configuration and an optional PostgreSQL backend, but it is not safe to describe as a production health-data service. The Render Blueprint and public URL have not been created yet.
+**The app is a polished synthetic-data capstone demo.** The free-tier Render preview is live at [https://sehatsaathi-demo.onrender.com](https://sehatsaathi-demo.onrender.com) with a PostgreSQL backend. It is not safe to describe as a production health-data service.
 
 | Capstone area | Implemented here | Production gap |
 |---|---|---|
@@ -79,11 +79,8 @@ The current policy matcher is transparent keyword overlap, not AI or RAG. It can
 
 Hosted values must be supplied through the deployment environment and never stored in Git. `DATABASE_URL` switches the store to PostgreSQL; the default local run stays on SQLite.
 
-## What is still needed to publish the free demo
+## Free demo operations
 
-- A signed-in Render account.
-- Create the Blueprint from GitHub and review that it provisions only the free web service and free database. The Blueprint wires the internal connection automatically.
-- Keep `SEHATSAATHI_SYNTHETIC_ONLY=true` and avoid adding a payment method or accepting paid plan upgrades.
-- Verify the hosted health check and synthetic sample flow after deploy.
+The Blueprint is already connected to the GitHub repository's `main` branch and provisions one free web service and one free database. It wires the private database connection automatically. Keep `SEHATSAATHI_SYNTHETIC_ONLY=true` and avoid paid plan upgrades.
 
-The Render login is available, but the Blueprint has not been created yet. Until the Render Blueprint is deployed, the local app and CI remain the runnable environments.
+After a push, check the Render deploy status and confirm the hosted health check before sharing the preview. Follow the synthetic sample walkthrough in the [runbook](RUNBOOK.md). Render free web services sleep after 15 idle minutes, and the free database expires after 30 days; keep synthetic data only and export any demo records you need before expiry.

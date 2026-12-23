@@ -20,12 +20,11 @@ Run `docker compose up --build` from the repository root. Open Streamlit at `htt
 
 ## Free public demo setup
 
+The hosted demo is live at [sehatsaathi-demo.onrender.com](https://sehatsaathi-demo.onrender.com). It runs from the `main` branch and uses the Render Blueprint below.
+
 The repo includes a Render Blueprint at `render.yaml`. It provisions a free Docker web service and a free Render PostgreSQL database in the same region, then injects the database's private connection string into `DATABASE_URL`. The service starts with `SEHATSAATHI_SYNTHETIC_ONLY=true`: custom uploads, free-text bill/policy inputs and feedback notes are disabled, and reviews can only save edits to bundled sample rows.
 
-1. In Render, create a Blueprint from this public GitHub repository and select the included `render.yaml`.
-2. Review that it creates one free web service and one free Postgres database; do not choose an upgrade.
-3. Render builds the Docker image, links the database internally, creates the schema on startup and publishes an HTTPS `onrender.com` URL.
-4. Confirm the service health check passes and complete the synthetic sample walkthrough.
+The existing Blueprint syncs future commits from `main`. It creates one free web service and one free Postgres database; do not choose an upgrade. The service startup checks database readiness before it launches the UI. After a code change, confirm the Render deploy is live and walk through the synthetic starter pack.
 
 The free deployment is for a capstone demo only. Render free web services sleep after 15 minutes idle and have an ephemeral filesystem. The free Render database has 1 GB storage, no backups, and expires after 30 days; export any demo records you want to preserve before expiry. Do not upgrade to a paid plan or use real health records. Review [Render's current free-instance limits](https://render.com/docs/free).
 
@@ -46,7 +45,7 @@ The free deployment is for a capstone demo only. Render free web services sleep 
 
 Use synthetic documents only. Local SQLite is not encrypted at rest. Local account controls are suitable for a development demo, not a production health-data service. In public synthetic-only mode, custom documents and free-text entries are rejected by both UI and API. Session rate limiting and metrics are process-local; there is no independent security review or automated retention system. Do not upload real patient/insurance records.
 
-Scanned-image OCR, semantic RAG/LLM, external insurer/Google integration, production identity, and production privacy controls are not implemented. A free Render public-demo configuration is present, but no hosted deployment is live yet. Keyword policy lookup can miss relevant clauses. Confirm the full policy and contact the insurer for decisions.
+Scanned-image OCR, semantic RAG/LLM, external insurer/Google integration, production identity, and production privacy controls are not implemented. The hosted Render preview is live, but it is not a production health-data service. Keyword policy lookup can miss relevant clauses. Confirm the full policy and contact the insurer for decisions.
 
 The repository has Dockerized local deployment, a free public demo configuration, and CI checks, but it is not a production health-data service. The free-tier limits and exact production blockers are documented in [`docs/PRODUCTION_READINESS.md`](docs/PRODUCTION_READINESS.md).
 

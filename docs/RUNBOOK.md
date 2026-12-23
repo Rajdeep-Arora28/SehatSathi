@@ -8,7 +8,7 @@ Open `http://localhost:8501`, create a local account, and click **Load synthetic
 
 ## Free public synthetic demo
 
-`render.yaml` defines a free Docker web service and free Render Postgres database. Create the Blueprint from GitHub and review the two resources before deployment. Render wires the private database URL into `DATABASE_URL`. Render starts `app.serve`, which keeps FastAPI private on loopback and exposes Streamlit on Render's `PORT`. The Blueprint sets `SEHATSAATHI_SYNTHETIC_ONLY=true`.
+The live demo is at [https://sehatsaathi-demo.onrender.com](https://sehatsaathi-demo.onrender.com). `render.yaml` defines its free Docker web service and free Render Postgres database. Render wires the private database URL into `DATABASE_URL`. Render starts `app.serve`, which keeps FastAPI private on loopback and exposes Streamlit on Render's `PORT`. The Blueprint sets `SEHATSAATHI_SYNTHETIC_ONLY=true`.
 
 After deploy, use the hosted demo only with synthetic sample rows. Custom uploads, free-text bill/policy endpoints, notes, and arbitrary text edits are blocked in both the UI and API. Render free services sleep after 15 idle minutes and have ephemeral filesystems; free Postgres expires after 30 days and has no backups. This is a capstone preview, not a reliable production service.
 
@@ -37,7 +37,7 @@ SQLite defaults to `data/sehatsaathi.sqlite3`, which is git-ignored. Accounts an
 
 ## Limits
 
-The local SQLite demo has no encryption at rest, hosted identity, OCR, semantic RAG, or independent security review. When deployed, the Render free preview is public but restricted to synthetic records and has free-tier reliability limits. The hosted instance is not live yet. Never use real health/insurance records.
+The local SQLite demo has no encryption at rest, hosted identity, OCR, semantic RAG, or independent security review. The live Render free preview is public but restricted to synthetic records and has free-tier reliability limits. Never use real health/insurance records.
 
 ## Health and observability
 
