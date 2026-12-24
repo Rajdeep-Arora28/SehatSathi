@@ -35,6 +35,25 @@ def insights(data: dict) -> None:
     if counts:
         st.caption(t("claim_distribution"))
         st.bar_chart(pd.DataFrame({"count": counts}))
+    if data["by_invoice_month"]:
+        st.caption(t("invoice_trend"))
+        st.line_chart(pd.DataFrame([{"month": r["month"], "amount": float(r["amount"])}
+                                   for r in data["by_invoice_month"]]).set_index("month"))
+    if data["by_hospital"]:
+        st.caption(t("hospital_spending"))
+        st.bar_chart(pd.DataFrame([{"hospital": r["hospital"], "amount": float(r["amount"])}
+                                  for r in data["by_hospital"]]).set_index("hospital"))
+    if data["by_family"]:
+        st.caption(t("family_spending"))
+        st.bar_chart(pd.DataFrame([{"member": r["member"], "amount": float(r["amount"])}
+                                  for r in data["by_family"]]).set_index("member"))
+    if data["payment_bills"]:
+        st.caption(t("recorded_payments"))
+        st.bar_chart(pd.DataFrame({"amount": {t(k): float(v) for k, v in data["recorded_payments"].items()}}))
+    if data["verified_policies"]:
+        st.caption(t("verified_policies"))
+        for policy in data["verified_policies"]:
+            st.text(f"{policy['title']} · {inr(policy['sum_insured'])}")
 
 
 def render() -> None:

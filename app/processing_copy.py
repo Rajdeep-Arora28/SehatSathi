@@ -5,6 +5,7 @@ LABELS = {
     "discharge_date": "छुट्टी की तारीख", "doctor_name": "डॉक्टर का नाम", "department": "विभाग",
     "treatment_category": "उपचार की श्रेणी", "subtotal": "उप योग", "tax": "कर", "discount": "छूट",
     "total": "कुल राशि", "amount_paid": "चुकाई गई राशि", "outstanding": "बकाया राशि",
+    "patient_paid": "मरीज द्वारा भुगतान", "insurer_paid": "बीमा कंपनी द्वारा भुगतान",
     "insurer": "बीमा कंपनी", "policy_name": "पॉलिसी का नाम", "policy_number": "पॉलिसी नंबर",
     "policyholder": "पॉलिसी धारक", "insured_members": "बीमित सदस्य", "sum_insured": "बीमित राशि",
     "start_date": "आरंभ की तारीख", "expiry_date": "समाप्ति की तारीख", "premium": "प्रीमियम",

@@ -61,6 +61,12 @@ def call(method: str, path: str, *, timeout: int = 30, **kwargs) -> requests.Res
         clear_session("err_expired")
         st.rerun()
     if not response.ok:
+        if response.status_code == 409:
+            try:
+                if response.json().get("detail") == "Use a separate account for bundled examples and your own documents.":
+                    raise ApiError("err_workspace_mode", 409)
+            except ValueError:
+                pass
         raise ApiError(_error_key(response.status_code), response.status_code)
     return response
 

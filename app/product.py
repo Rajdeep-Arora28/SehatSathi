@@ -27,6 +27,10 @@ COMMON_ITEMS = (
     ("Payment receipts", ("payment receipt", "paid receipt")),
     ("Claim form", ("claim form",)),
 )
+TYPE_ITEMS = {
+    "cashless": (("Preauthorisation form", ("preauthorisation", "pre-authorization", "preauthorization")),),
+    "reimbursement": (("Pharmacy bills", ("pharmacy bill", "medicine bill")),),
+}
 
 
 def now() -> str:
@@ -55,9 +59,8 @@ def create_claim(owner: str, claim_type: str, bill_id: str | None, policy_id: st
     with store.connect() as db:
         db.execute("INSERT INTO claims(id,owner,claim_type,status,bill_id,policy_id,notes,created_at,updated_at) "
                    "VALUES(?,?,?,?,?,?,?,?,?)", (claim_id, owner, claim_type, "draft", bill_id, policy_id, "", stamp, stamp))
-        for position, (label, terms) in enumerate(COMMON_ITEMS):
-            # Payment receipts are generally relevant to reimbursement; keep
-            # the item for cashless too, so the user can verify applicability.
+        common = tuple(item for item in COMMON_ITEMS if claim_type != "cashless" or item[0] != "Payment receipts")
+        for position, (label, terms) in enumerate(common + TYPE_ITEMS.get(claim_type, ())):
             page = _policy_page(policy["content"], terms) if policy else None
             source = f"Policy text, page {page} (mention only)" if page else "Common preparation item; confirm with insurer"
             db.execute("INSERT INTO claim_items(id,claim_id,label,source,completed,position) VALUES(?,?,?,?,?,?)",
@@ -124,9 +127,24 @@ def set_preferences(owner: str, language: str) -> dict:
 def expense_summary(owner: str) -> dict:
     """Count each bill once, using its newest saved, user-reviewed analysis."""
     with store.connect() as db:
-        rows = db.execute("SELECT id,document_id,result_json,created_at FROM analyses WHERE owner=? "
-                          "ORDER BY created_at DESC,id DESC", (owner,)).fetchall()
+        rows = db.execute("SELECT a.id,a.document_id,a.result_json,a.created_at,j.facts_json,f.id AS family_id,f.name AS family_name "
+                          "FROM analyses a "
+                          "LEFT JOIN document_jobs j ON j.document_id=a.document_id "
+                          "LEFT JOIN document_family df ON df.document_id=a.document_id "
+                          "LEFT JOIN family_members f ON f.id=df.member_id WHERE a.owner=? "
+                          "ORDER BY a.created_at DESC,a.id DESC", (owner,)).fetchall()
+        policies = db.execute("SELECT d.id,d.title,j.facts_json FROM documents d JOIN document_jobs j "
+                              "ON j.document_id=d.id WHERE d.owner=? AND d.kind='policy' AND j.status='ready'",
+                              (owner,)).fetchall()
     seen, categories, months = set(), defaultdict(Decimal), defaultdict(Decimal)
+    hospitals, invoice_months, family = defaultdict(Decimal), defaultdict(Decimal), defaultdict(Decimal)
+    paid = {"patient": Decimal(0), "insurer": Decimal(0)}
+    payment_bills = 0
+    from app.bill_checks import amount as field_amount
+
+    def verified(fields, key):
+        value = fields.get(key)
+        return value if value and value.get("verified") and value.get("page") else None
     total = Decimal("0")
     for row in rows:
         if not row["document_id"] or row["document_id"] in seen:
@@ -137,6 +155,7 @@ def expense_summary(owner: str) -> dict:
         seen.add(row["document_id"])
         stamp = str(row["created_at"])
         month = stamp[:7]
+        bill_total = Decimal(0)
         for item in result.get("items", []):
             try:
                 amount = Decimal(str(item["amount"]))
@@ -145,12 +164,45 @@ def expense_summary(owner: str) -> dict:
             if not amount.is_finite() or amount < 0:
                 continue
             total += amount
+            bill_total += amount
             categories[item.get("category", "Other")] += amount
             months[month] += amount
+        fields = json.loads(row["facts_json"] or "{}").get("fields", {})
+        if row["family_name"]:
+            family[(row["family_id"], row["family_name"])] += bill_total
+        hospital = verified(fields, "hospital_name")
+        if hospital:
+            hospitals[hospital["value"]] += bill_total
+        date_field = verified(fields, "invoice_date")
+        if date_field:
+            for fmt in ("%Y-%m-%d", "%d/%m/%Y"):
+                try:
+                    date = datetime.strptime(date_field["value"], fmt)
+                    invoice_months[date.strftime("%Y-%m")] += bill_total
+                    break
+                except ValueError:
+                    pass
+        patient = field_amount(verified(fields, "patient_paid"))
+        insurer = field_amount(verified(fields, "insurer_paid"))
+        if patient is not None and insurer is not None:
+            payment_bills += 1
+            paid["patient"] += patient
+            paid["insurer"] += insurer
     claims = list_claims(owner)
+    verified_policies = []
+    for policy in policies:
+        field = verified(json.loads(policy["facts_json"]).get("fields", {}), "sum_insured")
+        if field and field_amount(field) is not None:
+            verified_policies.append({"title": policy["title"], "sum_insured": str(field_amount(field))})
     return {
         "reviewed_bills": len(seen), "total_inr": str(total.quantize(Decimal("0.01"))),
         "by_category": [{"category": key, "amount": str(value)} for key, value in sorted(categories.items())],
         "by_review_month": [{"month": key, "amount": str(value)} for key, value in sorted(months.items())],
+        "by_hospital": [{"hospital": key, "amount": str(value)} for key, value in sorted(hospitals.items())],
+        "by_family": [{"member_id": key[0], "member": key[1], "amount": str(value)} for key, value in sorted(family.items())],
+        "by_invoice_month": [{"month": key, "amount": str(value)} for key, value in sorted(invoice_months.items())],
+        "recorded_payments": {key: str(value) for key, value in paid.items()},
+        "payment_bills": payment_bills,
+        "verified_policies": verified_policies,
         "claims_by_status": {status: sum(c["status"] == status for c in claims) for status in CLAIM_STATUSES},
     }

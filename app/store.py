@@ -6,9 +6,10 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
+from app.db_config import database_url
 
 DB_PATH = Path(os.getenv("SEHATSAATHI_DB", "data/sehatsaathi.sqlite3"))
-DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+DATABASE_URL = database_url()
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS documents (
@@ -108,9 +109,13 @@ def save_document(owner: str, kind: str, title: str, content: str) -> str:
 def list_documents(owner: str, kind: str | None = None):
     with connect() as db:
         if kind:
-            rows = db.execute("SELECT id,kind,title,created_at FROM documents WHERE owner=? AND kind=? ORDER BY created_at DESC", (owner, kind)).fetchall()
+            rows = db.execute("SELECT d.id,d.kind,d.title,d.created_at,f.member_id FROM documents d "
+                              "LEFT JOIN document_family f ON f.document_id=d.id "
+                              "WHERE d.owner=? AND d.kind=? ORDER BY d.created_at DESC", (owner, kind)).fetchall()
         else:
-            rows = db.execute("SELECT id,kind,title,created_at FROM documents WHERE owner=? ORDER BY created_at DESC", (owner,)).fetchall()
+            rows = db.execute("SELECT d.id,d.kind,d.title,d.created_at,f.member_id FROM documents d "
+                              "LEFT JOIN document_family f ON f.document_id=d.id "
+                              "WHERE d.owner=? ORDER BY d.created_at DESC", (owner,)).fetchall()
     return [dict(r) for r in rows]
 
 

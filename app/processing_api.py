@@ -45,6 +45,11 @@ def make_router(current_owner, synthetic_only):
             mime = media_type(title, content)
         except ValueError as exc:
             raise HTTPException(415, "Upload a valid PDF, JPG or PNG file.") from exc
+        from app.workspace import require_mode
+        try:
+            require_mode(owner, "custom")
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
         try:
             doc_id = jobs.enqueue(owner, kind, title, mime, content)
         except jobs.DuplicateUpload:

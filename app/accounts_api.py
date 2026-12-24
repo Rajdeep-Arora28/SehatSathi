@@ -49,6 +49,10 @@ class ReadReminder(BaseModel):
     key: str = Field(min_length=1, max_length=160)
 
 
+class Assignment(BaseModel):
+    member_id: str | None = None
+
+
 def make_router(current_owner, synthetic_only):
     router = APIRouter(prefix="/api/account")
 
@@ -111,6 +115,20 @@ def make_router(current_owner, synthetic_only):
         if not accounts.delete_family(owner, member_id):
             raise HTTPException(404, "Family member not found.")
         return {"deleted": True}
+
+    @router.put("/documents/{doc_id}/family")
+    def assign(doc_id: str, body: Assignment, owner: str = Depends(current_owner)):
+        require_private()
+        with store.connect() as db:
+            if not db.execute("SELECT 1 FROM documents WHERE id=? AND owner=?", (doc_id, owner)).fetchone():
+                raise HTTPException(404, "Document not found.")
+            if body.member_id and not db.execute("SELECT 1 FROM family_members WHERE id=? AND owner=?",
+                                                 (body.member_id, owner)).fetchone():
+                raise HTTPException(404, "Family member not found.")
+            db.execute("DELETE FROM document_family WHERE document_id=?", (doc_id,))
+            if body.member_id:
+                db.execute("INSERT INTO document_family(document_id,member_id) VALUES(?,?)", (doc_id, body.member_id))
+        return {"saved": True}
 
     @router.post("/email/request", status_code=202)
     def verify_request(owner: str = Depends(current_owner)):
@@ -175,6 +193,11 @@ def make_router(current_owner, synthetic_only):
     @router.get("/notifications")
     def reminders(owner: str = Depends(current_owner)):
         return notifications.reminders(owner)
+
+    @router.get("/audit")
+    def audit_history(owner: str = Depends(current_owner)):
+        from app.audit import history
+        return history(owner)
 
     @router.post("/notifications/read")
     def read_reminder(body: ReadReminder, owner: str = Depends(current_owner)):

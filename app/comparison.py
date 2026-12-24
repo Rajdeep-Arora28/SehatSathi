@@ -33,9 +33,12 @@ def compare(owner: str, bill_id: str, policy_id: str):
         raise LookupError("Policy not found.")
     analysis_id, bill = reviewed_bill(owner, bill_id)
     policy_index = retrieval.load_index(owner, [policy_id])
+    queries = [line["description"] + " " + line["category"] for line in bill["items"]]
+    from app import semantic
+    vectors = semantic.encode(queries, query=True) if queries and policy_index and "semantic" in policy_index[0] else [None] * len(queries)
     items = []
     for index, line in enumerate(bill["items"]):
-        evidence = retrieval.rank(policy_index, line["description"] + " " + line["category"], limit=3)
+        evidence = retrieval.rank(policy_index, queries[index], limit=3, semantic_query=vectors[index])
         for source in evidence:
             source["wording"] = next((label for label, words in WORDS.items()
                                       if any(word in source["text"].casefold() for word in words)), "reference only")

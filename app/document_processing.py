@@ -18,6 +18,7 @@ FIELD_LABELS = {
         "subtotal": ("subtotal", "sub total"), "tax": ("tax", "gst"), "discount": ("discount",),
         "total": ("grand total", "total bill amount", "total amount", "net payable"),
         "amount_paid": ("amount paid",), "outstanding": ("outstanding amount", "balance due"),
+        "patient_paid": ("patient paid", "patient payment"), "insurer_paid": ("insurer paid", "insurance payment"),
     },
     "policy": {
         "insurer": ("insurer name", "insurance company", "insurer"), "policy_name": ("policy name", "plan name"),

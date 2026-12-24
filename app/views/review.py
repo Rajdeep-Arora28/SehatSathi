@@ -182,12 +182,13 @@ def render() -> None:
     st.header(t("nav_review"))
     try:
         documents = get_json("/api/documents")
+        processing = {j["document_id"]: j["status"] for j in get_json("/api/processing")}
         history = get_json("/api/analyses")
     except ApiError as error:
         show_error(error)
         st.button(t("retry"))
         return
-    bills = {d["id"]: d for d in documents if d["kind"] == "bill"}
+    bills = {d["id"]: d for d in documents if d["kind"] == "bill" and processing.get(d["id"], "ready") == "ready"}
     if not bills:
         st.info(t("review_empty"))
         load_examples("review_examples")
@@ -270,6 +271,19 @@ def render() -> None:
         st.button(t("discard"), on_click=lambda: _discard(analysis_id))
 
     _breakdown(rows)
+    if included:
+        st.subheader(t("bill_explanation_title"))
+        st.write(t("bill_explanation", count=len(included), total=inr(total)))
+        if repeated or any(row["review_required"] for row in included):
+            st.caption(t("bill_explanation_flag"))
+    if result.get("quality_checks"):
+        st.subheader(t("bill_checks"))
+        for check in result["quality_checks"]:
+            status = t("check_" + check["status"])
+            details = (f" · {check['calculated']} / {check['stated']}" if "calculated" in check else
+                       f" · {check['description']} ({check['share_percent']}%)" if "share_percent" in check else "")
+            st.caption(f"{t('quality_' + check['code'])}: {status}{details}")
+        st.caption(t("quality_note"))
     _checklist(result.get("claim_checklist", []))
 
     st.subheader(t("take_away"))

@@ -1,10 +1,22 @@
 """Prepare and track claims without submitting anything to an insurer."""
 import streamlit as st
+import re
 
 from app.client import SYNTHETIC_ONLY, ApiError, call, get_json
 from app.views.common import doc_label, flash, show_error, t
 
 STATUSES = ("draft", "preparing", "submitted", "completed", "closed")
+ITEM_KEYS = {
+    "Policy copy": "item_policy", "Hospital bill": "item_bill", "Discharge summary": "item_discharge",
+    "Prescriptions": "item_prescriptions", "Investigation reports": "item_reports",
+    "Payment receipts": "item_receipts", "Claim form": "item_form",
+    "Preauthorisation form": "item_preauth", "Pharmacy bills": "item_pharmacy",
+}
+
+
+def source_label(source):
+    page = re.search(r"page (\d+)", source)
+    return t("claim_policy_mention", page=page.group(1)) if page else t("claim_common_item")
 
 
 def render() -> None:
@@ -52,8 +64,9 @@ def render() -> None:
                 status = st.selectbox(t("claim_status"), STATUSES, index=STATUSES.index(claim["status"]), format_func=t)
                 items = []
                 for item in claim["items"]:
-                    checked = st.checkbox(item["label"], value=item["completed"],
-                                          help=item["source"], key=f"item_{item['id']}")
+                    checked = st.checkbox(t(ITEM_KEYS[item["label"]]) if item["label"] in ITEM_KEYS else item["label"],
+                                          value=item["completed"], help=source_label(item["source"]),
+                                          key=f"item_{item['id']}")
                     items.append({"id": item["id"], "completed": checked})
                 notes = "" if SYNTHETIC_ONLY else st.text_area(t("claim_notes"), value=claim["notes"], max_chars=2000)
                 if st.form_submit_button(t("claim_save"), type="primary"):

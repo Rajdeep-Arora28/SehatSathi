@@ -69,6 +69,26 @@ MIGRATIONS = {
             owner TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
             notification_key TEXT NOT NULL, PRIMARY KEY(owner,notification_key))""",
     ),
+    6: (
+        """CREATE TABLE IF NOT EXISTS workspace_modes (
+            owner TEXT PRIMARY KEY REFERENCES users(username) ON DELETE CASCADE, mode TEXT NOT NULL)""",
+    ),
+    7: (
+        """CREATE TABLE IF NOT EXISTS document_family (
+            document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+            member_id TEXT NOT NULL REFERENCES family_members(id) ON DELETE CASCADE)""",
+    ),
+    8: (
+        """CREATE TABLE IF NOT EXISTS policy_vectors (
+            chunk_id TEXT NOT NULL REFERENCES policy_chunks(id) ON DELETE CASCADE,
+            model_key TEXT NOT NULL, vector_json TEXT NOT NULL, PRIMARY KEY(chunk_id,model_key))""",
+    ),
+    9: (
+        """CREATE TABLE IF NOT EXISTS audit_events (
+            id TEXT PRIMARY KEY, owner TEXT REFERENCES users(username) ON DELETE SET NULL,
+            action TEXT NOT NULL, status INTEGER NOT NULL, request_id TEXT NOT NULL, created_at TEXT NOT NULL)""",
+        "CREATE INDEX IF NOT EXISTS audit_owner_created ON audit_events(owner,created_at DESC)",
+    ),
 }
 
 

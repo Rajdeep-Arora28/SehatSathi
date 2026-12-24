@@ -91,3 +91,22 @@ def test_external_provider_schema_and_budget(client, monkeypatch):
     payload = {"question": "What is the room rent limit?", "policy_ids": [policy], "allow_external": True}
     assert client.post("/api/assistant/ask", headers=alice, json=payload).json()["mode"] == "external"
     assert client.post("/api/assistant/ask", headers=alice, json=payload).status_code == 429
+
+
+def test_local_semantic_index_is_cached_and_used(client, monkeypatch):
+    from app import semantic
+    alice = auth(client, "alice")
+    client.post("/api/demo/sample-workspace", headers=alice)
+    policy = next(d["id"] for d in client.get("/api/documents", headers=alice).json() if d["kind"] == "policy")
+    monkeypatch.setenv("SEHATSAATHI_EMBEDDING_PATH", "configured-test-path")
+    monkeypatch.setenv("SEHATSAATHI_EMBEDDING_VERSION", "test-v1")
+    calls = []
+    def encode(texts, *, query=False):
+        calls.append(query)
+        return [[1.0, 0.0] for _ in texts]
+    monkeypatch.setattr(semantic, "encode", encode)
+    for _ in range(2):
+        response = client.post("/api/assistant/ask", headers=alice, json={
+            "question": "Accommodation", "policy_ids": [policy]})
+        assert response.status_code == 200 and response.json()["sources"]
+    assert calls.count(False) == 1

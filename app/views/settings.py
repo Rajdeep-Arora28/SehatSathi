@@ -82,3 +82,11 @@ def render():
                 st.caption(t("read"))
             elif st.button(t("mark_read"), key=reminder["key"]):
                 submit("POST", "/api/account/notifications/read", {"key": reminder["key"]})
+    with st.expander(t("activity_log")):
+        try:
+            events = get_json("/api/account/audit")
+        except ApiError as error:
+            show_error(error)
+        else:
+            for event in events:
+                st.text(f"{event['created_at']} · {event['action']} · {event['status']}")

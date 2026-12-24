@@ -6,6 +6,7 @@ import streamlit as st
 from app.client import SYNTHETIC_ONLY, ApiError, call, get_json
 from app.formatting import when
 from app.processing_copy import label
+from app.document_processing import FIELD_LABELS
 from app.views.common import (chip, doc_name, esc, flash, language, load_examples, nav_button, show_error,
                               stretch, t)
 
@@ -48,7 +49,8 @@ def extraction_review(doc_id: str, kind: str) -> None:
     facts = job["facts"]
     with st.form(f"extract_{doc_id}"):
         values = {}
-        for key, field in facts["fields"].items():
+        for key in FIELD_LABELS[kind]:
+            field = facts["fields"].get(key)
             help_text = field.get("source") if field else None
             values[key] = st.text_input(label(key, language()), value=field["value"] if field else "",
                                         max_chars=180, help=help_text, key=f"field_{doc_id}_{key}")
@@ -109,7 +111,7 @@ def show_preview(doc_id: str) -> None:
         st.caption(t("preview_truncated"))
 
 
-def _card(doc: dict, job: dict | None) -> None:
+def _card(doc: dict, job: dict | None, family: dict) -> None:
     doc_id = doc["id"]
     with st.container(border=True, key=f"card_doc_{doc_id}"):
         st.markdown(f'{chip(t(doc["kind"]), "plain")}<div class="ss-title">{esc(doc_name(doc["title"]))}</div>'
@@ -127,6 +129,20 @@ def _card(doc: dict, job: dict | None) -> None:
             if job["status"] == "ready":
                 with st.expander(t("processing_review")):
                     extraction_review(doc_id, doc["kind"])
+        if family:
+            choices = [None, *family]
+            current = doc.get("member_id")
+            selected = st.selectbox(t("document_member"), choices,
+                index=choices.index(current) if current in choices else 0,
+                format_func=lambda x: family[x]["name"] if x else t("none"), key=f"member_{doc_id}")
+            if st.button(t("save"), key=f"save_member_{doc_id}"):
+                try:
+                    call("PUT", f"/api/account/documents/{doc_id}/family", json={"member_id": selected})
+                except ApiError as error:
+                    show_error(error)
+                else:
+                    flash("success", "saved")
+                    st.rerun()
         columns = st.columns(3)
         is_open = st.session_state.get("preview_id") == doc_id
         columns[0].button(t("hide_text" if is_open else "view_text"), key=f"view_{doc_id}", on_click=_set,
@@ -168,6 +184,7 @@ def render() -> None:
     try:
         documents = get_json("/api/documents")
         jobs = {job["document_id"]: job for job in get_json("/api/processing")}
+        family = {} if SYNTHETIC_ONLY else {m["id"]: m for m in get_json("/api/account/profile")["family"]}
     except ApiError as error:
         show_error(error)
         st.button(t("retry"))
@@ -186,6 +203,6 @@ def render() -> None:
     st.caption(t("showing", shown=len(visible), total=len(documents)))
     limit = st.session_state.get("doc_limit", PAGE_SIZE)
     for doc in visible[:limit]:
-        _card(doc, jobs.get(doc["id"]))
+        _card(doc, jobs.get(doc["id"]), family)
     if len(visible) > limit:
         st.button(t("show_more"), on_click=_set, args=("doc_limit", limit + PAGE_SIZE))

@@ -8,6 +8,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from app.db_config import database_url
 
 
 def wait_for_api(process: subprocess.Popen, timeout_seconds: int = 60) -> bool:
@@ -38,7 +39,7 @@ def stop(processes: list[subprocess.Popen]) -> None:
 def main() -> int:
     port = os.getenv("PORT", "8501")
     ui_bind_address = os.getenv("SEHATSAATHI_UI_BIND_ADDRESS", "127.0.0.1")
-    if os.getenv("SEHATSAATHI_REQUIRE_POSTGRES", "false").casefold() in {"1", "true", "yes"} and not os.getenv("DATABASE_URL", "").strip():
+    if os.getenv("SEHATSAATHI_REQUIRE_POSTGRES", "false").casefold() in {"1", "true", "yes"} and not database_url():
         print("DATABASE_URL is required for this deployment; refusing ephemeral SQLite storage.", file=sys.stderr, flush=True)
         return 2
     os.environ.setdefault("SEHATSAATHI_API_URL", "http://127.0.0.1:8000")
@@ -54,7 +55,7 @@ def main() -> int:
 
     api = subprocess.Popen([
         sys.executable, "-m", "uvicorn", "app.api:app",
-        "--host", "127.0.0.1", "--port", "8000",
+        "--host", "127.0.0.1", "--port", "8000", "--no-access-log",
     ])
     processes.append(api)
     if not wait_for_api(api):

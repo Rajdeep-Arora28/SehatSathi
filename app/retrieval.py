@@ -90,16 +90,23 @@ def load_index(owner: str, doc_ids: list[str]) -> list[dict]:
             entries.append({"source": {"id": row["id"], "document_id": doc_id, "title": row["title"], "page": row["page"],
                                       "section": row["section"], "text": row["content"]},
                             "vector": json.loads(row["vector_json"]), "tokens": set(tokens(row["content"]))})
+    from app import semantic
+    semantic.attach(entries)
     return entries
 
 
-def rank(entries: list[dict], question: str, limit: int = 5) -> list[dict]:
+def rank(entries: list[dict], question: str, limit: int = 5, semantic_query=None) -> list[dict]:
     query_vector, query_tokens = vector(question), set(tokens(question))
+    from app import semantic
+    if semantic_query is None and entries and "semantic" in entries[0]:
+        semantic_query = semantic.encode([question], query=True)[0]
     ranked = []
     for entry in entries:
-        if not query_tokens.intersection(entry["tokens"]):
-            continue
-        score = similarity(query_vector, entry["vector"])
+        score = similarity(query_vector, entry["vector"]) if query_tokens.intersection(entry["tokens"]) else 0
+        if semantic_query is not None:
+            semantic_score = semantic.score(semantic_query, entry["semantic"])
+            if semantic_score >= 0.45:
+                score = max(score, 0.75 * semantic_score + 0.25 * score)
         if score > 0:
             ranked.append({**entry["source"], "score": round(score, 4)})
     return sorted(ranked, key=lambda r: (-r["score"], r["id"]))[:limit]

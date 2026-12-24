@@ -3,7 +3,7 @@ import requests
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
-from app import assistant, store
+from app import assistant, semantic, store
 
 
 class Ask(BaseModel):
@@ -28,6 +28,7 @@ def make_router(current_owner, synthetic_only):
     @router.get("/config")
     def config(owner: str = Depends(current_owner)):
         return {"external_available": assistant.external_configured() and not synthetic_only,
+                "retrieval": "semantic" if semantic.configured() else "lexical",
                 "prompt_version": assistant.PROMPT_VERSION, "sample_questions": assistant.SAMPLE_QUESTIONS}
 
     @router.get("/conversations")

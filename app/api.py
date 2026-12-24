@@ -36,6 +36,13 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="SehatSathi API", version="0.3.0", lifespan=lifespan)
+from app.semantic import SemanticUnavailable
+
+
+@app.exception_handler(SemanticUnavailable)
+async def semantic_unavailable(request, exc):
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=503, content={"detail": "The configured local embedding model is unavailable."})
 allowed_origins = [x.strip() for x in os.getenv("SEHATSAATHI_ALLOWED_ORIGINS", "http://localhost:8501,http://127.0.0.1:8501").split(",") if x.strip()]
 allowed_hosts = [x.strip() for x in os.getenv("SEHATSAATHI_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_credentials=False,
@@ -59,17 +66,22 @@ async def security_headers(request, call_next):
     started = time.perf_counter()
     supplied_request_id = request.headers.get("X-Request-ID", "")
     request_id = supplied_request_id if re.fullmatch(r"[A-Za-z0-9._-]{1,80}", supplied_request_id) else str(uuid4())
+    audit_owner = None
+    should_audit = request.method in {"POST", "PUT", "DELETE"} or (
+        request.method == "GET" and request.url.path.endswith(("/original", "/report.csv", "/report.pdf")))
+    if should_audit and request.headers.get("Authorization"):
+        from starlette.concurrency import run_in_threadpool
+        from app.audit import owner_from_header
+        try:
+            audit_owner = await run_in_threadpool(owner_from_header, request.headers.get("Authorization"))
+        except Exception:
+            logger.error("audit_identity_unavailable request_id=%s", request_id)
     try:
         response = await call_next(request)
-    except Exception:
-        elapsed_ms = (time.perf_counter() - started) * 1000
-        with METRIC_LOCK:
-            REQUEST_METRICS["requests"] += 1
-            REQUEST_METRICS["server_errors"] += 1
-            REQUEST_METRICS["duration_ms_total"] += elapsed_ms
-            REQUEST_METRICS["duration_ms_max"] = max(REQUEST_METRICS["duration_ms_max"], elapsed_ms)
-        logger.exception("request_failed request_id=%s method=%s path=%s", request_id, request.method, request.url.path)
-        raise
+    except Exception as exc:
+        from fastapi.responses import JSONResponse
+        logger.error("request_failed request_id=%s error_type=%s", request_id, type(exc).__name__)
+        response = JSONResponse(status_code=500, content={"detail": "An internal error occurred."})
     elapsed_ms = (time.perf_counter() - started) * 1000
     with METRIC_LOCK:
         REQUEST_METRICS["requests"] += 1
@@ -82,8 +94,16 @@ async def security_headers(request, call_next):
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Request-ID"] = request_id
-    logger.info("request_complete request_id=%s method=%s path=%s status=%s duration_ms=%s",
-                request_id, request.method, request.url.path, response.status_code,
+    route = getattr(request.scope.get("route"), "path", "<unmatched>")
+    if should_audit and route != "<unmatched>":
+        from starlette.concurrency import run_in_threadpool
+        from app.audit import record
+        try:
+            await run_in_threadpool(record, audit_owner, request.method, route, response.status_code, request_id)
+        except Exception:
+            logger.error("audit_write_failed request_id=%s", request_id)
+    logger.info("request_complete request_id=%s method=%s route=%s status=%s duration_ms=%s",
+                request_id, request.method, route, response.status_code,
                 round(elapsed_ms, 2))
     return response
 
@@ -122,7 +142,7 @@ def limit_public_auth_attempts() -> None:
 
 class BillLine(BaseModel):
     description: str = Field(min_length=1, max_length=180)
-    amount: Decimal
+    amount: Decimal = Field(ge=0, le=9999999999, max_digits=12, decimal_places=2)
     category: str = Field(min_length=1, max_length=60)
     review_required: bool = False
     review_reason: str | None = Field(default=None, max_length=500)
@@ -198,10 +218,13 @@ def parse_bill_text(text: str, source_label: str = "Pasted text (not OCR)") -> B
             continue
         raw_amount = raw_amount.replace(",", "").replace("₹", "").strip()
         try:
-            amount = Decimal(raw_amount).quantize(Decimal("0.01"))
+            amount = Decimal(raw_amount)
+            if not amount.is_finite() or amount < 0 or amount > 9999999999:
+                continue
+            amount = amount.quantize(Decimal("0.01"))
         except InvalidOperation:
             continue
-        if description and amount >= 0:
+        if description and len(description) <= 180 and len(items) < 500:
             category = category_for(description)
             unknown = category == "Other"
             items.append(BillLine(description=description, amount=amount, category=category,
@@ -380,6 +403,11 @@ async def upload_document(kind: str = Form(...), file: UploadFile = File(...), o
         raise HTTPException(status_code=422, detail="No selectable text was found in the document.")
     raw_filename = (file.filename or f"{kind}.txt").replace("\\", "/")
     title = Path(raw_filename).name.replace("\x00", "")[:160] or f"{kind}.txt"
+    from app.workspace import require_mode
+    try:
+        require_mode(owner, "custom")
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
     doc_id = store.save_document(owner, kind, title, text[:100000])
     return {"id": doc_id, "kind": kind, "title": title, "characters_extracted": len(text),
             "source_label": "Uploaded text; review against original. No OCR was performed."}
@@ -389,6 +417,11 @@ async def upload_document(kind: str = Form(...), file: UploadFile = File(...), o
 def load_sample_workspace(owner: str = Depends(current_owner)):
     """Create an idempotent, synthetic-only starter workspace."""
     samples_dir = Path(__file__).resolve().parent.parent / "data" / "synthetic"
+    from app.workspace import require_mode
+    try:
+        require_mode(owner, "sample")
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
     samples = (("policy", "sample_policy.txt"), ("bill", "sample_bill.txt"))
     existing = {(doc["kind"], doc["title"]): doc for doc in store.list_documents(owner)}
     documents = []
@@ -460,6 +493,8 @@ def analyze_document(doc_id: str, owner: str = Depends(current_owner)):
         text = "\n".join(f"{line['description']} | {line['amount']}" for line in job["facts"].get("lines", []))
     review = parse_bill_text(text, source_label=f"{doc['title']} (extracted; verify original)")
     result = review.model_dump(mode="json")
+    from app.bill_checks import checks
+    result["quality_checks"] = checks(owner, doc_id, result["items"])
     result["policy_matches"] = []
     policies = store.list_documents(owner, "policy")
     policy_texts = []
@@ -508,6 +543,9 @@ def save_review(analysis_id: str, request: ReviewUpdate, owner: str = Depends(cu
     result["items"] = [item.model_dump(mode="json") for item in request.items]
     result["total"] = str(sum((item.amount for item in request.items), Decimal("0.00")))
     result["reviewed_by_user"] = True
+    from app.bill_checks import checks
+    if analysis["document_id"]:
+        result["quality_checks"] = checks(owner, analysis["document_id"], result["items"])
     if not store.update_analysis(owner, analysis_id, result):
         raise HTTPException(status_code=404, detail="Analysis not found.")
     return {"saved": True, "analysis_id": analysis_id, "total": result["total"]}

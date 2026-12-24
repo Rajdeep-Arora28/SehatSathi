@@ -29,6 +29,17 @@ def test_profile_family_recovery_and_session_revocation(tmp_path, monkeypatch):
         member = client.post("/api/account/family", headers=alice, json={"name": "Member", "relationship": "parent"}).json()["id"]
         assert client.delete(f"/api/account/family/{member}", headers=bob).status_code == 404
         assert client.get("/api/account/profile", headers=alice).json()["family"][0]["name"] == "Member"
+        doc = client.post("/api/documents/upload", headers=alice, data={"kind": "bill"},
+                          files={"file": ("bill.txt", b"Room | 100", "text/plain")}).json()["id"]
+        assert client.put(f"/api/account/documents/{doc}/family", headers=bob,
+                          json={"member_id": member}).status_code == 404
+        assert client.put(f"/api/account/documents/{doc}/family", headers=alice,
+                          json={"member_id": member}).status_code == 200
+        assert client.get("/api/documents", headers=alice).json()[0]["member_id"] == member
+        events = client.get("/api/account/audit", headers=alice).json()
+        assert any(event["action"] == "PUT /api/account/documents/{doc_id}/family" for event in events)
+        assert all(event["action"] != "PUT /api/account/documents/{doc_id}/family"
+                   for event in client.get("/api/account/audit", headers=bob).json())
         assert client.post("/api/account/password/reset-request", json={"username": "alice"}).status_code == 202
         _, reset_code, purpose = sent[-1]
         assert purpose == "reset"
