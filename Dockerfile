@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && mkdir -p /srv/sehatsaathi/data \
     && chown -R sehatsaathi:sehatsaathi /srv/sehatsaathi
 COPY --chown=sehatsaathi:sehatsaathi app ./app
+COPY --chown=sehatsaathi:sehatsaathi .streamlit ./.streamlit
 COPY --chown=sehatsaathi:sehatsaathi data/synthetic ./data/synthetic
 USER 10001:10001
 EXPOSE 10000

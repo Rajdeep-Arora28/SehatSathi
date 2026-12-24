@@ -1,5 +1,19 @@
-[browser]
-gatherUsageStats = false
+# Keeps the interface light and readable even when the visitor's device is in dark mode.
+[theme]
+base = "light"
+primaryColor = "#0E5A60"
+backgroundColor = "#FAF7F2"
+secondaryBackgroundColor = "#F1ECE3"
+textColor = "#14303A"
 
 [server]
 headless = true
+# Matches the 8 MB limit enforced by the API.
+maxUploadSize = 8
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = false
+
+[browser]
+gatherUsageStats = false

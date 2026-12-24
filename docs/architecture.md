@@ -1,4 +1,4 @@
-# SehatSathi architecture (synthetic demo)
+# SehatSathi architecture (synthetic records)
 
 ```mermaid
 flowchart LR
@@ -18,7 +18,7 @@ flowchart LR
 
 Locally, Streamlit serves the UI on port 8501 and FastAPI serves the API/OpenAPI docs on port 8000. Docker Compose runs each in its own non-root container; the API owns the SQLite named volume and the UI calls it over the Compose network.
 
-For the free public synthetic demo, `render.yaml` provisions one Docker web service and a Render PostgreSQL database in the same region. `app.serve` binds Streamlit to Render's `PORT` and runs FastAPI on loopback port 8000. Render supplies the private PostgreSQL connection through `DATABASE_URL`. The backend is not directly exposed to the internet. The app creates required tables/indexes at startup.
+For the free public synthetic-only service, `render.yaml` provisions one Docker web service and a Render PostgreSQL database in the same region. `app.serve` binds Streamlit to Render's `PORT` and runs FastAPI on loopback port 8000. Render supplies the private PostgreSQL connection through `DATABASE_URL`. The backend is not directly exposed to the internet. The app creates required tables/indexes at startup.
 
 With no `DATABASE_URL`, SQLite defaults to `data/sehatsaathi.sqlite3` and is ignored by Git. `SEHATSAATHI_DB_SSLMODE` defaults to `require` for PostgreSQL.
 
@@ -35,13 +35,13 @@ With no `DATABASE_URL`, SQLite defaults to `data/sehatsaathi.sqlite3` and is ign
 
 ## Trust boundaries and limits
 
-- This is a local learning demo, not a production health-data service.
+- This is a local learning project, not a production health-data service.
 - SQLite is not encrypted at rest, and local auth has not had an independent security review.
-- The hosted free demo sets `SEHATSAATHI_SYNTHETIC_ONLY=true`, rejects custom upload/text/note inputs, and limits review edits to bundled sample rows. It still stores demo accounts and synthetic analyses.
-- Never use real health/insurance documents in either demo mode.
+- The free hosted service sets `SEHATSAATHI_SYNTHETIC_ONLY=true`, rejects custom upload/text/note inputs, and limits review edits to bundled sample rows. It still stores accounts and synthetic analyses.
+- Never use real health/insurance documents in either mode.
 - The hosted free tier has no production SLA or backup promise: Render web services sleep and have an ephemeral filesystem; the free Render PostgreSQL database expires after 30 days and has no backups.
 - Scanned-page OCR, semantic retrieval, hosted auth, rate limits across multiple workers, durable audit logging, secret-rotation policies, backups, and retention automation are not yet implemented.
-- PostgreSQL connectivity is implemented, but the free demo has no automated schema migration process or separate restricted runtime database role.
+- PostgreSQL connectivity is implemented, but the free service has no automated schema migration process or separate restricted runtime database role.
 - The `/metrics` endpoint and login-failure limiter are in-memory and process-local. They are useful for local diagnosis but do not coordinate across replicas.
 - Retrieved clauses may be incomplete or irrelevant. The app must not infer approval, coverage, or payout.
 

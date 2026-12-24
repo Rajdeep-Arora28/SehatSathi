@@ -100,7 +100,7 @@ def current_owner(authorization: str | None = Header(default=None)) -> str:
 
 def require_custom_text_enabled() -> None:
     if SYNTHETIC_ONLY:
-        raise HTTPException(status_code=403, detail="This public demo accepts only the bundled synthetic examples; custom health text is disabled.")
+        raise HTTPException(status_code=403, detail="This public service accepts only the bundled synthetic examples; custom health text is disabled.")
 
 
 def limit_public_auth_attempts() -> None:
@@ -111,7 +111,7 @@ def limit_public_auth_attempts() -> None:
         while PUBLIC_AUTH_ATTEMPTS and now - PUBLIC_AUTH_ATTEMPTS[0] >= 60:
             PUBLIC_AUTH_ATTEMPTS.popleft()
         if len(PUBLIC_AUTH_ATTEMPTS) >= 20:
-            raise HTTPException(status_code=429, detail="The public demo has reached its sign-in limit. Wait one minute and try again.")
+            raise HTTPException(status_code=429, detail="The public service has reached its sign-in limit. Wait one minute and try again.")
         PUBLIC_AUTH_ATTEMPTS.append(now)
 
 
@@ -353,7 +353,7 @@ def extract_text(filename: str, content: bytes) -> str:
             from pypdf import PdfReader
             reader = PdfReader(io.BytesIO(content))
             if len(reader.pages) > 30:
-                raise HTTPException(status_code=413, detail="PDFs are limited to 30 pages in this demo.")
+                raise HTTPException(status_code=413, detail="PDFs are limited to 30 pages.")
             return "\n\n".join(f"[PAGE {index + 1}]\n{page.extract_text() or ''}" for index, page in enumerate(reader.pages))
         except HTTPException:
             raise
@@ -382,7 +382,7 @@ async def upload_document(kind: str = Form(...), file: UploadFile = File(...), o
 
 @app.post("/api/demo/sample-workspace")
 def load_sample_workspace(owner: str = Depends(current_owner)):
-    """Create an idempotent, synthetic-only starter workspace for demos."""
+    """Create an idempotent, synthetic-only starter workspace."""
     samples_dir = Path(__file__).resolve().parent.parent / "data" / "synthetic"
     samples = (("policy", "sample_policy.txt"), ("bill", "sample_bill.txt"))
     existing = {(doc["kind"], doc["title"]): doc for doc in store.list_documents(owner)}
@@ -485,7 +485,7 @@ def save_review(analysis_id: str, request: ReviewUpdate, owner: str = Depends(cu
         if any(item.description not in allowed_categories
                or item.category != allowed_categories.get(item.description)
                or item.review_reason not in allowed_reasons for item in request.items):
-            raise HTTPException(status_code=403, detail="The hosted demo only saves edits to bundled synthetic sample rows.")
+            raise HTTPException(status_code=403, detail="The hosted service only saves edits to bundled synthetic sample rows.")
     history = store.list_analyses(owner)
     analysis = next((a for a in history if a["id"] == analysis_id), None)
     if not analysis:
@@ -564,7 +564,7 @@ def analysis_csv(analysis_id: str, owner: str = Depends(current_owner)):
 @app.post("/api/feedback")
 def feedback(request: FeedbackRequest, owner: str = Depends(current_owner)):
     if SYNTHETIC_ONLY and request.note.strip():
-        raise HTTPException(status_code=403, detail="Free-text feedback is disabled in the synthetic public demo.")
+        raise HTTPException(status_code=403, detail="Free-text feedback is disabled on the synthetic-only public service.")
     if request.analysis_id and not any(a["id"] == request.analysis_id for a in store.list_analyses(owner)):
         raise HTTPException(status_code=404, detail="Analysis not found.")
     return {"id": store.save_feedback(owner, request.analysis_id, request.rating, request.note)}
