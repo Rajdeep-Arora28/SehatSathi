@@ -12,6 +12,8 @@ data/*.sqlite3
 data/*.sqlite3-*
 *.pdf
 !docs/SehatSathi_Project_Blueprint.pdf
+!output/pdf/SehatSathi_Project_Blueprint.pdf
+tmp/pdfs/
 *.png
 *.jpg
 *.jpeg
