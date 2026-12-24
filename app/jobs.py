@@ -119,7 +119,7 @@ def take_job():
                             (now + 180, token, stamp(), doc_id, now))
         if not cursor.rowcount:
             return None
-        row = db.execute("SELECT a.content_bytes,a.media_type,a.kind FROM document_assets a WHERE a.document_id=?",
+        row = db.execute("SELECT a.content_bytes,a.media_type,a.kind,a.owner FROM document_assets a WHERE a.document_id=?",
                          (doc_id,)).fetchone()
     return (doc_id, token, dict(row)) if row else None
 
@@ -150,6 +150,9 @@ def process_one() -> bool:
                              stamp(), doc_id, token))
         if cursor.rowcount and not error:
             db.execute("UPDATE documents SET content=? WHERE id=?", (text, doc_id))
+    if not error and asset_row["kind"] == "policy":
+        from app.retrieval import ensure_index
+        ensure_index(asset_row["owner"], doc_id)
     return True
 
 

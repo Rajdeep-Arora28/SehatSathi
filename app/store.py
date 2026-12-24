@@ -99,6 +99,9 @@ def save_document(owner: str, kind: str, title: str, content: str) -> str:
     with connect() as db:
         db.execute("INSERT INTO documents(id,owner,kind,title,content) VALUES(?,?,?,?,?)",
                    (doc_id, owner, kind, title, content))
+    if kind == "policy":
+        from app.retrieval import ensure_index
+        ensure_index(owner, doc_id)
     return doc_id
 
 

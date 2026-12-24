@@ -434,6 +434,8 @@ def delete_document(doc_id: str, owner: str = Depends(current_owner)):
         exists = db.execute("SELECT 1 FROM documents WHERE id=? AND owner=?", (doc_id, owner)).fetchone()
         if not exists:
             raise HTTPException(status_code=404, detail="Document not found.")
+        from app.assistant import purge_references
+        purge_references(db, owner, doc_id)
         analysis_ids = [row["id"] for row in db.execute("SELECT id FROM analyses WHERE document_id=? AND owner=?", (doc_id, owner))]
         for analysis_id in analysis_ids:
             db.execute("DELETE FROM feedback WHERE analysis_id=? AND owner=?", (analysis_id, owner))
@@ -621,6 +623,10 @@ def bill_export(request: BillTextRequest, owner: str = Depends(current_owner)) -
 
 from app.product_api import make_router
 from app.processing_api import make_router as processing_router
+from app.assistant_api import make_router as assistant_router
+from app.comparison_api import make_router as comparison_router
 
 app.include_router(make_router(current_owner, SYNTHETIC_ONLY))
 app.include_router(processing_router(current_owner, SYNTHETIC_ONLY))
+app.include_router(assistant_router(current_owner, SYNTHETIC_ONLY))
+app.include_router(comparison_router(current_owner, SYNTHETIC_ONLY))

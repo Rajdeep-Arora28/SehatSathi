@@ -101,6 +101,9 @@ def update_claim(owner: str, claim_id: str, status: str, notes: str, items: list
 
 def delete_claim(owner: str, claim_id: str) -> bool:
     with store.connect() as db:
+        from app.assistant import purge_references
+        if db.execute("SELECT 1 FROM claims WHERE owner=? AND id=?", (owner, claim_id)).fetchone():
+            purge_references(db, owner, claim_id)
         cursor = db.execute("DELETE FROM claims WHERE owner=? AND id=?", (owner, claim_id))
         return cursor.rowcount > 0
 

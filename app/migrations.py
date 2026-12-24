@@ -33,6 +33,22 @@ MIGRATIONS = {
             facts_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL)""",
         "CREATE INDEX IF NOT EXISTS document_jobs_status ON document_jobs(status, lease_until)",
     ),
+    3: (
+        """CREATE TABLE IF NOT EXISTS policy_chunks (
+            id TEXT PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+            page INTEGER NOT NULL, section TEXT NOT NULL, content TEXT NOT NULL,
+            vector_json TEXT NOT NULL, source_hash TEXT NOT NULL)""",
+        "CREATE INDEX IF NOT EXISTS policy_chunks_document ON policy_chunks(document_id, page)",
+        """CREATE TABLE IF NOT EXISTS conversations (
+            id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS messages (
+            id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+            role TEXT NOT NULL, content TEXT NOT NULL, metadata_json TEXT NOT NULL, created_at TEXT NOT NULL)""",
+        "CREATE INDEX IF NOT EXISTS messages_conversation ON messages(conversation_id, created_at)",
+        """CREATE TABLE IF NOT EXISTS ai_usage (
+            scope TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(scope, day))""",
+    ),
 }
 
 

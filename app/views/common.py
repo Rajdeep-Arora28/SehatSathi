@@ -11,7 +11,7 @@ from app.i18n import TEXT
 from app.product_copy import COPY
 
 LANGUAGES = {"English": "English", "Hindi": "हिन्दी"}
-PAGES = ("home", "documents", "review", "claims", "history", "help")
+PAGES = ("home", "documents", "review", "compare", "assistant", "claims", "history", "help")
 SAMPLE_TITLES = {"sample_bill.txt": "sample_bill_name", "sample_policy.txt": "sample_policy_name"}
 CATEGORIES = {
     "Room and care": "cat_room", "Medicines": "cat_medicines", "Tests and procedures": "cat_tests",
