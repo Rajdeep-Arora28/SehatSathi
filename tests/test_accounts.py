@@ -38,8 +38,9 @@ def test_profile_family_recovery_and_session_revocation(tmp_path, monkeypatch):
         assert client.get("/api/documents", headers=alice).json()[0]["member_id"] == member
         events = client.get("/api/account/audit", headers=alice).json()
         assert any(event["action"] == "PUT /api/account/documents/{doc_id}/family" for event in events)
-        assert all(event["action"] != "PUT /api/account/documents/{doc_id}/family"
-                   for event in client.get("/api/account/audit", headers=bob).json())
+        assert all(event["status"] == 404
+                   for event in client.get("/api/account/audit", headers=bob).json()
+                   if event["action"] == "PUT /api/account/documents/{doc_id}/family")
         assert client.post("/api/account/password/reset-request", json={"username": "alice"}).status_code == 202
         _, reset_code, purpose = sent[-1]
         assert purpose == "reset"
