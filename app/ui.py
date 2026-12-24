@@ -11,11 +11,11 @@ if ROOT not in sys.path:
 
 from app import theme
 from app.client import ApiError, call, get_json, prepare_session, sign_out
-from app.views import assistant_page, auth, claims, compare_page, documents, help_page, history, home, review
+from app.views import assistant_page, auth, claims, compare_page, documents, help_page, history, home, review, settings
 from app.views.common import LANGUAGES, PAGES, esc, html, language, privacy_notice, show_flash, t
 
 SCREENS = {"home": home, "documents": documents, "review": review, "compare": compare_page, "assistant": assistant_page,
-           "claims": claims, "history": history, "help": help_page}
+           "claims": claims, "history": history, "settings": settings, "help": help_page}
 
 
 def _save_language() -> None:

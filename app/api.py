@@ -625,8 +625,10 @@ from app.product_api import make_router
 from app.processing_api import make_router as processing_router
 from app.assistant_api import make_router as assistant_router
 from app.comparison_api import make_router as comparison_router
+from app.accounts_api import make_router as accounts_router
 
 app.include_router(make_router(current_owner, SYNTHETIC_ONLY))
 app.include_router(processing_router(current_owner, SYNTHETIC_ONLY))
 app.include_router(assistant_router(current_owner, SYNTHETIC_ONLY))
 app.include_router(comparison_router(current_owner, SYNTHETIC_ONLY))
+app.include_router(accounts_router(current_owner, SYNTHETIC_ONLY))

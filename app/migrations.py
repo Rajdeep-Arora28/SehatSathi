@@ -49,6 +49,26 @@ MIGRATIONS = {
         """CREATE TABLE IF NOT EXISTS ai_usage (
             scope TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(scope, day))""",
     ),
+    4: (
+        """CREATE TABLE IF NOT EXISTS profiles (
+            owner TEXT PRIMARY KEY REFERENCES users(username) ON DELETE CASCADE,
+            display_name TEXT NOT NULL DEFAULT '', email TEXT, email_verified INTEGER NOT NULL DEFAULT 0)""",
+        "CREATE UNIQUE INDEX IF NOT EXISTS profiles_email ON profiles(email) WHERE email IS NOT NULL",
+        """CREATE TABLE IF NOT EXISTS family_members (
+            id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+            name TEXT NOT NULL, relationship TEXT NOT NULL)""",
+        "CREATE INDEX IF NOT EXISTS family_owner ON family_members(owner)",
+        """CREATE TABLE IF NOT EXISTS auth_codes (
+            digest TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+            purpose TEXT NOT NULL, address TEXT NOT NULL, expires_at TEXT NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS auth_limits (
+            scope TEXT NOT NULL, bucket TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(scope,bucket))""",
+    ),
+    5: (
+        """CREATE TABLE IF NOT EXISTS notification_reads (
+            owner TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+            notification_key TEXT NOT NULL, PRIMARY KEY(owner,notification_key))""",
+    ),
 }
 
 

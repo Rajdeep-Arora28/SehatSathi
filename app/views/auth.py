@@ -5,7 +5,7 @@ import re
 
 import streamlit as st
 
-from app.client import SYNTHETIC_ONLY, ApiError, sign_in
+from app.client import SYNTHETIC_ONLY, ApiError, call, get_json, sign_in
 from app.views.common import esc, html, show_error, stretch, t
 
 USERNAME = re.compile(r"^[a-zA-Z0-9_.-]{3,40}$")
@@ -58,3 +58,29 @@ def render() -> None:
                 if SYNTHETIC_ONLY:
                     st.caption(t("username_public_hint"))
                 _form("register")
+    if not SYNTHETIC_ONLY:
+        try:
+            recovery = get_json("/api/account/recovery-config")["available"]
+        except ApiError:
+            recovery = False
+        if recovery:
+            with st.expander(t("reset_password")):
+                with st.form("request_reset"):
+                    username = st.text_input(t("username"), max_chars=40)
+                    if st.form_submit_button(t("reset_request")):
+                        try:
+                            call("POST", "/api/account/password/reset-request", json={"username": username})
+                        except ApiError as error:
+                            show_error(error)
+                        else:
+                            st.info(t("reset_sent"))
+                with st.form("reset_password"):
+                    code = st.text_input(t("code"), type="password")
+                    password = st.text_input(t("new_password"), type="password", autocomplete="new-password")
+                    if st.form_submit_button(t("reset_password")):
+                        try:
+                            call("POST", "/api/account/password/reset", json={"code": code, "password": password})
+                        except ApiError as error:
+                            show_error(error)
+                        else:
+                            st.success(t("password_changed"))
