@@ -21,3 +21,9 @@ cfn-lint infra/aws/stack.yaml
 ~~~
 
 CI also checks Python compilation, synthetic evaluations, Docker configuration and image build. Browser layout and accessibility need a real browser review at multiple widths. PostgreSQL, SMTP and live provider behavior require separate integration environments; local SQLite tests do not prove those services work.
+
+## Browser and PostgreSQL checks
+
+Install requirements-browser.txt and run python -m playwright install chromium, then python scripts/browser_smoke.py. To use an installed Chrome, pass --executable with its path. The script starts disposable local services, exercises registration, review, comparison, claims and assistant, and checks narrow viewport overflow.
+
+The PostgreSQL CI job uses a disposable PostgreSQL 16 service. To run it locally, point SEHATSAATHI_TEST_POSTGRES_URL at a disposable database and run python -m pytest tests/test_postgres.py -q. The test disables TLS only for that disposable connection. Live SMTP and model quality still require separate validation.

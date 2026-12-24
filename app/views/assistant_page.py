@@ -37,6 +37,8 @@ def render():
                     st.caption(t("assistant_external_mode" if meta.get("mode") == "external" else "assistant_local"))
                     if meta.get("warning"):
                         st.warning(t("assistant_fallback"))
+                    if meta.get("sources"):
+                        st.caption(t("assistant_sources"))
                     for source in meta.get("sources", []):
                         with st.expander(f"{source['title']} · {source['page'] or '—'}"):
                             st.text(source["text"])
