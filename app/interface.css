@@ -59,6 +59,7 @@ html, body, .stApp {
 /* Navigation lives in the sidebar on signed-in screens. */
 [data-testid="stSidebar"] { background:#103d37; border-right:1px solid #24554c; }
 [data-testid="stSidebar"] > div:first-child { background:#103d37; }
+[data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"] { color:#a7ebc7; }
 [data-testid="stSidebar"] [data-testid="stSidebarContent"] { padding-top:.6rem; }
 [data-testid="stSidebar"] .block-container { padding:1.6rem 1rem 2rem; }
 [data-testid="stSidebar"] :is(p, label, small, h1, h2, h3, [data-testid="stCaptionContainer"]) {
@@ -189,7 +190,7 @@ html, body, .stApp {
     content:"SehatSathi"; position:absolute; left:58px; top:15px; color:#173332;
     font-weight:760; font-size:1.08rem; letter-spacing:-.04em; pointer-events:none;
   }
-  [data-testid="stExpandSidebarButton"] svg { display:none; }
+  [data-testid="stExpandSidebarButton"] > * { display:none; }
   [data-testid="stExpandSidebarButton"]::before { content:"☰"; font-size:1.35rem; line-height:1; }
 }
 @media (prefers-reduced-motion:reduce) {
