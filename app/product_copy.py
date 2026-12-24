@@ -1,0 +1,31 @@
+"""Additional interface labels for claims and insights."""
+COPY = {
+    "English": {
+        "nav_claims": "Claims", "claims_intro": "Prepare and track your claim documents. Status is recorded by you; no claim is sent to an insurer.",
+        "new_claim": "Prepare a claim", "claim_type": "Claim type", "cashless": "Cashless", "reimbursement": "Reimbursement",
+        "optional_bill": "Linked bill (optional)", "optional_policy": "Linked policy (optional)", "none": "None",
+        "create_claim": "Create checklist", "saved_claims": "Your claims", "no_claims": "No claims yet.",
+        "claim_status": "Status", "draft": "Draft", "preparing": "Preparing", "submitted": "Submitted by you",
+        "completed": "Completed", "closed": "Closed", "claim_notes": "Private notes", "claim_save": "Save claim",
+        "claim_saved": "Claim saved.", "claim_source": "Checklist suggestions are not insurer requirements. Confirm with your insurer.",
+        "claim_export": "Download claim summary", "claim_delete": "Delete claim", "claim_confirm": "Confirm deletion",
+        "claim_created": "Claim checklist created.", "claim_removed": "Claim deleted.", "insights": "Expense insights",
+        "insights_note": "Totals use the latest saved review for each bill. Months refer to review dates.",
+        "reviewed_bills": "Reviewed bills", "reviewed_total": "Reviewed expenses", "by_category": "By category",
+        "by_month": "By review month", "claim_distribution": "Claims by status", "no_insights": "Save a bill review to see expense charts.",
+    },
+    "Hindi": {
+        "nav_claims": "दावे", "claims_intro": "दावे के दस्तावेज़ तैयार करें और स्थिति दर्ज करें। यहाँ से बीमा कंपनी को दावा नहीं भेजा जाता।",
+        "new_claim": "दावा तैयार करें", "claim_type": "दावे का प्रकार", "cashless": "कैशलेस", "reimbursement": "प्रतिपूर्ति",
+        "optional_bill": "संबंधित बिल (वैकल्पिक)", "optional_policy": "संबंधित पॉलिसी (वैकल्पिक)", "none": "कोई नहीं",
+        "create_claim": "सूची बनाएं", "saved_claims": "आपके दावे", "no_claims": "अभी कोई दावा नहीं है।",
+        "claim_status": "स्थिति", "draft": "मसौदा", "preparing": "तैयारी में", "submitted": "आपके द्वारा जमा",
+        "completed": "पूरा", "closed": "बंद", "claim_notes": "निजी नोट", "claim_save": "दावा सहेजें",
+        "claim_saved": "दावा सहेज लिया गया।", "claim_source": "यह सुझाई गई सूची है। बीमा कंपनी से आवश्यकताएं जाँचें।",
+        "claim_export": "दावे का सार डाउनलोड करें", "claim_delete": "दावा हटाएं", "claim_confirm": "हटाने की पुष्टि",
+        "claim_created": "दावे की सूची बन गई।", "claim_removed": "दावा हटा दिया गया।", "insights": "खर्च का विश्लेषण",
+        "insights_note": "हर बिल की नवीनतम सहेजी गई समीक्षा के अनुसार कुल और समीक्षा का महीना दिखता है।",
+        "reviewed_bills": "समीक्षित बिल", "reviewed_total": "समीक्षित खर्च", "by_category": "श्रेणी के अनुसार",
+        "by_month": "समीक्षा के महीने के अनुसार", "claim_distribution": "दावों की स्थिति", "no_insights": "खर्च के चार्ट के लिए बिल की समीक्षा सहेजें।",
+    },
+}

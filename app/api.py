@@ -605,3 +605,8 @@ def bill_export(request: BillTextRequest, owner: str = Depends(current_owner)) -
     for item in review.items:
         writer.writerow([csv_safe(item.description), str(item.amount), csv_safe(item.category), item.confidence, item.review_required, csv_safe(item.review_reason)])
     return {"filename": "sehatsaathi_review.csv", "content": output.getvalue()}
+
+
+from app.product_api import make_router
+
+app.include_router(make_router(current_owner, SYNTHETIC_ONLY))

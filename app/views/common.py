@@ -8,9 +8,10 @@ import streamlit as st
 from app.client import SYNTHETIC_ONLY, ApiError, call
 from app.formatting import when
 from app.i18n import TEXT
+from app.product_copy import COPY
 
 LANGUAGES = {"English": "English", "Hindi": "हिन्दी"}
-PAGES = ("home", "documents", "review", "history", "help")
+PAGES = ("home", "documents", "review", "claims", "history", "help")
 SAMPLE_TITLES = {"sample_bill.txt": "sample_bill_name", "sample_policy.txt": "sample_policy_name"}
 CATEGORIES = {
     "Room and care": "cat_room", "Medicines": "cat_medicines", "Tests and procedures": "cat_tests",
@@ -23,7 +24,7 @@ def language() -> str:
 
 
 def t(key: str, **values) -> str:
-    text = TEXT[language()].get(key) or TEXT["English"].get(key, key)
+    text = COPY[language()].get(key) or TEXT[language()].get(key) or COPY["English"].get(key) or TEXT["English"].get(key, key)
     return text.format(**values) if values else text
 
 

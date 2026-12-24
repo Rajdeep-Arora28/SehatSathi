@@ -2,18 +2,46 @@
 from __future__ import annotations
 
 import streamlit as st
+import pandas as pd
 
 from app.client import SYNTHETIC_ONLY, ApiError, get_json
 from app.formatting import inr, when
-from app.views.common import (chip, doc_name, esc, html, language, load_examples, nav_button, show_error, t)
+from app.views.common import (category_name, chip, doc_name, esc, html, language, load_examples, nav_button, show_error, t)
 
 ANALYSIS_LIMIT = 30  # GET /api/analyses and the summary count stop here.
+
+
+def insights(data: dict) -> None:
+    st.subheader(t("insights"))
+    st.caption(t("insights_note"))
+    left, right = st.columns(2)
+    left.metric(t("reviewed_total"), inr(data["total_inr"]))
+    right.metric(t("reviewed_bills"), data["reviewed_bills"])
+    if data["by_category"]:
+        left, right = st.columns(2)
+        with left:
+            st.caption(t("by_category"))
+            frame = pd.DataFrame([{"label": category_name(r["category"]), "amount": float(r["amount"])}
+                                  for r in data["by_category"]]).set_index("label")
+            st.bar_chart(frame)
+        with right:
+            st.caption(t("by_month"))
+            frame = pd.DataFrame([{"month": r["month"], "amount": float(r["amount"])}
+                                  for r in data["by_review_month"]]).set_index("month")
+            st.line_chart(frame)
+    else:
+        st.info(t("no_insights"))
+    counts = {t(key): value for key, value in data["claims_by_status"].items() if value}
+    if counts:
+        st.caption(t("claim_distribution"))
+        st.bar_chart(pd.DataFrame({"count": counts}))
 
 
 def render() -> None:
     try:
         summary = get_json("/api/summary")
         documents = get_json("/api/documents")
+        analytics = get_json("/api/analytics")
     except ApiError as error:
         show_error(error)
         st.button(t("retry"))
@@ -70,6 +98,7 @@ def render() -> None:
     html('<div class="ss-stats">' + "".join(
         f'<div class="ss-stat"><span>{esc(t(key))}</span><b>{value}</b></div>' for key, value in stats) + "</div>")
 
+    insights(analytics)
     st.subheader(t("recent_work"))
     if not recent:
         st.info(t("recent_empty"))

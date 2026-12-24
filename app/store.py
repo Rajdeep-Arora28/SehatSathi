@@ -83,11 +83,15 @@ def init_db() -> None:
             for statement in SCHEMA_SQL.split(";"):
                 if statement.strip():
                     db.execute(statement)
-        return
+    else:
+        with connect() as db:
+            db.execute("PRAGMA journal_mode = WAL")
+            db.execute("PRAGMA synchronous = NORMAL")
+            db.executescript(SCHEMA_SQL)
+    from app.migrations import migrate
+
     with connect() as db:
-        db.execute("PRAGMA journal_mode = WAL")
-        db.execute("PRAGMA synchronous = NORMAL")
-        db.executescript(SCHEMA_SQL)
+        migrate(db, postgres=bool(DATABASE_URL))
 
 
 def save_document(owner: str, kind: str, title: str, content: str) -> str:

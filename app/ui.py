@@ -10,18 +10,26 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from app import theme
-from app.client import prepare_session, sign_out
-from app.views import auth, documents, help_page, history, home, review
+from app.client import ApiError, call, get_json, prepare_session, sign_out
+from app.views import auth, claims, documents, help_page, history, home, review
 from app.views.common import LANGUAGES, PAGES, esc, html, language, privacy_notice, show_flash, t
 
-SCREENS = {"home": home, "documents": documents, "review": review, "history": history, "help": help_page}
+SCREENS = {"home": home, "documents": documents, "review": review, "claims": claims, "history": history, "help": help_page}
+
+
+def _save_language() -> None:
+    if st.session_state.get("auth_token"):
+        try:
+            call("PUT", "/api/preferences", json={"language": st.session_state["language"]})
+        except ApiError:
+            st.session_state["language_save_failed"] = True
 
 
 def _header() -> None:
     brand, controls = st.columns([0.7, 0.3], vertical_alignment="center")
     with controls:
         # Read first so the brand line below is drawn in the chosen language.
-        st.selectbox("Language / भाषा", list(LANGUAGES), format_func=LANGUAGES.get, key="language")
+        st.selectbox("Language / भाषा", list(LANGUAGES), format_func=LANGUAGES.get, key="language", on_change=_save_language)
     with brand:
         html(f'<div class="ss-brand"><div class="ss-mark" aria-hidden="true">सा</div><div>'
              f'<div class="ss-brand-name">{esc(t("title"))}</div><div class="ss-brand-sub">{esc(t("subtitle"))}</div></div></div>')
@@ -35,9 +43,17 @@ def main() -> None:
     st.set_page_config(page_title="SehatSathi", page_icon="💚", layout="wide")
     prepare_session()
     theme.apply()
+    if st.session_state.get("auth_token") and not st.session_state.get("preferences_loaded"):
+        try:
+            st.session_state["language"] = get_json("/api/preferences")["language"]
+            st.session_state["preferences_loaded"] = True
+        except ApiError:
+            pass
     # Streamlit forgets a widget's value if a run ends before drawing it; re-assigning keeps the choice.
     st.session_state["language"] = language()
     _header()
+    if st.session_state.pop("language_save_failed", False):
+        st.warning(t("err_server"))
     privacy_notice()
     show_flash()
 
