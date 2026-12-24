@@ -110,3 +110,21 @@ def test_local_semantic_index_is_cached_and_used(client, monkeypatch):
             "question": "Accommodation", "policy_ids": [policy]})
         assert response.status_code == 200 and response.json()["sources"]
     assert calls.count(False) == 1
+
+
+def test_provider_failure_returns_local_evidence(client, monkeypatch):
+    alice = auth(client, "alice")
+    client.post("/api/demo/sample-workspace", headers=alice)
+    policy = next(d["id"] for d in client.get("/api/documents", headers=alice).json() if d["kind"] == "policy")
+    monkeypatch.setenv("SEHATSAATHI_ENABLE_EXTERNAL_AI", "true")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("SEHATSAATHI_OPENAI_MODEL", "test-model")
+    def fail(*args, **kwargs):
+        raise assistant.requests.Timeout()
+    monkeypatch.setattr(assistant.requests, "post", fail)
+    response = client.post("/api/assistant/ask", headers=alice, json={
+        "question": "What is the room rent limit?", "policy_ids": [policy], "allow_external": True})
+    assert response.status_code == 200
+    assert response.json()["mode"] == "local"
+    assert response.json()["warning"] == "provider_unavailable"
+    assert response.json()["sources"]

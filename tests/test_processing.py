@@ -69,3 +69,14 @@ def test_reject_invalid_file_and_unknown_fields(client):
                            files={"file": ("policy.pdf", b"not a PDF", "application/pdf")})
     assert response.status_code == 415
     assert structured([{"page": 2, "text": "Sum insured: INR 500000", "ocr_min_score": None}], "policy")["fields"]["sum_insured"]["page"] == 2
+
+
+def test_corrupt_pdf_fails_and_can_be_retried(client):
+    alice = auth(client, "alice")
+    response = client.post("/api/processing/upload", headers=alice, data={"kind": "policy"},
+                           files={"file": ("bad.pdf", b"%PDF-1.7\ncorrupt", "application/pdf")})
+    doc = response.json()["document_id"]
+    assert jobs.process_one()
+    assert client.get(f"/api/processing/{doc}", headers=alice).json()["status"] == "failed"
+    assert client.post(f"/api/processing/{doc}/retry", headers=alice).status_code == 202
+    assert client.get(f"/api/processing/{doc}", headers=alice).json()["status"] == "queued"

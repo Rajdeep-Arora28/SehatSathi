@@ -79,20 +79,23 @@ def connect():
 
 
 def init_db() -> None:
+    from app.migrations import migrate
+
     if DATABASE_URL:
         with connect() as db:
+            # Serialize base schema creation and migrations across replicas.
+            db.execute("SELECT pg_advisory_xact_lock(817204193)")
             for statement in SCHEMA_SQL.split(";"):
                 if statement.strip():
                     db.execute(statement)
+            migrate(db, postgres=True)
     else:
         with connect() as db:
             db.execute("PRAGMA journal_mode = WAL")
             db.execute("PRAGMA synchronous = NORMAL")
             db.executescript(SCHEMA_SQL)
-    from app.migrations import migrate
-
-    with connect() as db:
-        migrate(db, postgres=bool(DATABASE_URL))
+        with connect() as db:
+            migrate(db, postgres=False)
 
 
 def save_document(owner: str, kind: str, title: str, content: str) -> str:
