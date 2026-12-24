@@ -6,3 +6,6 @@ pypdf>=5,<7
 python-multipart>=0.0.20,<1
 reportlab>=4.2,<5
 psycopg[binary]>=3.2,<4
+rapidocr==3.10.1
+onnxruntime==1.32.0
+pypdfium2==5.16.0

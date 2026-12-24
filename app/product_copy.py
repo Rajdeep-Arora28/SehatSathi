@@ -13,6 +13,11 @@ COPY = {
         "insights_note": "Totals use the latest saved review for each bill. Months refer to review dates.",
         "reviewed_bills": "Reviewed bills", "reviewed_total": "Reviewed expenses", "by_category": "By category",
         "by_month": "By review month", "claim_distribution": "Claims by status", "no_insights": "Save a bill review to see expense charts.",
+        "processing_review": "Review extracted fields", "processing_note": "Check extracted values against the original. Blank means unknown.",
+        "queued": "Queued", "running": "Processing", "ready": "Ready for review", "failed": "Processing failed",
+        "retry_processing": "Retry processing", "original_file": "Get original file", "save_extraction": "Save verified fields",
+        "extraction_saved": "Extraction saved.", "upload_pdf_image": "Upload PDF, JPG or PNG files (up to 8 MB each).",
+        "upload_queued": "Files queued for processing.", "refresh_status": "Refresh status", "extracted_lines": "Bill line items",
     },
     "Hindi": {
         "nav_claims": "दावे", "claims_intro": "दावे के दस्तावेज़ तैयार करें और स्थिति दर्ज करें। यहाँ से बीमा कंपनी को दावा नहीं भेजा जाता।",
@@ -27,5 +32,10 @@ COPY = {
         "insights_note": "हर बिल की नवीनतम सहेजी गई समीक्षा के अनुसार कुल और समीक्षा का महीना दिखता है।",
         "reviewed_bills": "समीक्षित बिल", "reviewed_total": "समीक्षित खर्च", "by_category": "श्रेणी के अनुसार",
         "by_month": "समीक्षा के महीने के अनुसार", "claim_distribution": "दावों की स्थिति", "no_insights": "खर्च के चार्ट के लिए बिल की समीक्षा सहेजें।",
+        "processing_review": "निकाले गए विवरण जाँचें", "processing_note": "मूल दस्तावेज़ से मिलाएँ। खाली मान अज्ञात है।",
+        "queued": "कतार में", "running": "प्रक्रिया जारी", "ready": "समीक्षा के लिए तैयार", "failed": "प्रक्रिया विफल",
+        "retry_processing": "फिर प्रयास करें", "original_file": "मूल फ़ाइल लें", "save_extraction": "जाँचे हुए विवरण सहेजें",
+        "extraction_saved": "विवरण सहेज लिए गए।", "upload_pdf_image": "PDF, JPG या PNG फ़ाइलें अपलोड करें (हर फ़ाइल अधिकतम 8 MB)।",
+        "upload_queued": "फ़ाइलें प्रक्रिया की कतार में हैं।", "refresh_status": "स्थिति ताज़ा करें", "extracted_lines": "बिल की मदें",
     },
 }

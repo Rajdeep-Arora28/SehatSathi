@@ -20,6 +20,19 @@ MIGRATIONS = {
             owner TEXT PRIMARY KEY REFERENCES users(username) ON DELETE CASCADE,
             language TEXT NOT NULL DEFAULT 'English')""",
     ),
+    2: (
+        """CREATE TABLE IF NOT EXISTS document_assets (
+            document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+            owner TEXT NOT NULL, kind TEXT NOT NULL, sha256 TEXT NOT NULL,
+            media_type TEXT NOT NULL, content_bytes BYTEA NOT NULL,
+            UNIQUE(owner, kind, sha256))""",
+        """CREATE TABLE IF NOT EXISTS document_jobs (
+            document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+            status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+            lease_until BIGINT NOT NULL DEFAULT 0, lease_token TEXT NOT NULL DEFAULT '', error_code TEXT NOT NULL DEFAULT '',
+            facts_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL)""",
+        "CREATE INDEX IF NOT EXISTS document_jobs_status ON document_jobs(status, lease_until)",
+    ),
 }
 
 

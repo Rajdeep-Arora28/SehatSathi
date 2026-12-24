@@ -27,7 +27,12 @@ from app import store
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     store.init_db()
-    yield
+    from app.jobs import start_worker
+    stop = start_worker()
+    try:
+        yield
+    finally:
+        stop.set()
 
 
 app = FastAPI(title="SehatSathi API", version="0.3.0", lifespan=lifespan)
@@ -444,7 +449,14 @@ def analyze_document(doc_id: str, owner: str = Depends(current_owner)):
         raise HTTPException(status_code=404, detail="Document not found.")
     if doc["kind"] != "bill":
         raise HTTPException(status_code=422, detail="Only bill documents can be analyzed here.")
-    review = parse_bill_text(doc["content"], source_label=f"{doc['title']} (text extraction; verify original)")
+    from app.jobs import get_job
+    job = get_job(owner, doc_id)
+    if job and job["status"] != "ready":
+        raise HTTPException(409, "Document processing is not ready.")
+    text = doc["content"]
+    if job:
+        text = "\n".join(f"{line['description']} | {line['amount']}" for line in job["facts"].get("lines", []))
+    review = parse_bill_text(text, source_label=f"{doc['title']} (extracted; verify original)")
     result = review.model_dump(mode="json")
     result["policy_matches"] = []
     policies = store.list_documents(owner, "policy")
@@ -608,5 +620,7 @@ def bill_export(request: BillTextRequest, owner: str = Depends(current_owner)) -
 
 
 from app.product_api import make_router
+from app.processing_api import make_router as processing_router
 
 app.include_router(make_router(current_owner, SYNTHETIC_ONLY))
+app.include_router(processing_router(current_owner, SYNTHETIC_ONLY))

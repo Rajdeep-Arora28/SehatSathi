@@ -5,6 +5,7 @@ import streamlit as st
 
 from app.client import SYNTHETIC_ONLY, ApiError, call, get_json
 from app.formatting import when
+from app.processing_copy import label
 from app.views.common import (chip, doc_name, esc, flash, language, load_examples, nav_button, show_error,
                               stretch, t)
 
@@ -15,26 +16,70 @@ MAX_BYTES = 8 * 1024 * 1024
 def _upload(kind: str) -> None:
     st.subheader(t(f"add_{kind}"))
     version = st.session_state.get(f"upload_version_{kind}", 0)
-    upload = st.file_uploader(t(f"choose_{kind}"), type=["txt", "md", "csv", "pdf"], key=f"upload_{kind}_{version}")
-    if kind == "bill":
-        st.caption(t("bill_format"))
-        st.code("Room charge | 2500\nBlood test | 850", language="text")
-    if not st.button(t(f"save_{kind}"), key=f"save_{kind}", type="primary", disabled=upload is None):
+    st.caption(t("upload_pdf_image"))
+    uploads = st.file_uploader(t(f"choose_{kind}"), type=["txt", "md", "csv", "pdf", "jpg", "jpeg", "png"],
+                               accept_multiple_files=True, key=f"upload_{kind}_{version}")
+    if not st.button(t(f"save_{kind}"), key=f"save_{kind}", type="primary", disabled=not uploads):
         return
-    content = upload.getvalue()
-    if len(content) > MAX_BYTES:
+    if len(uploads) > 5 or any(upload.size > MAX_BYTES for upload in uploads):
         st.error(t("err_too_large"))
         return
     try:
         with st.spinner(t("reading_file")):
-            saved = call("POST", "/api/documents/upload", data={"kind": kind}, timeout=60,
-                         files={"file": (upload.name, content, upload.type or "application/octet-stream")}).json()
+            for upload in uploads:
+                path = "/api/documents/upload" if upload.name.lower().endswith((".txt", ".md", ".csv")) else "/api/processing/upload"
+                call("POST", path, data={"kind": kind}, timeout=60,
+                     files={"file": (upload.name, upload.getvalue(), upload.type or "application/octet-stream")})
     except ApiError as error:
         show_error(error)
         return
     st.session_state[f"upload_version_{kind}"] = version + 1  # empties the file picker
-    flash("success", "uploaded", name=saved["title"], count=saved["characters_extracted"])
+    flash("success", "upload_queued")
     st.rerun()
+
+
+def extraction_review(doc_id: str, kind: str) -> None:
+    try:
+        job = get_json(f"/api/processing/{doc_id}")
+    except ApiError as error:
+        show_error(error)
+        return
+    st.caption(t("processing_note"))
+    facts = job["facts"]
+    with st.form(f"extract_{doc_id}"):
+        values = {}
+        for key, field in facts["fields"].items():
+            help_text = field.get("source") if field else None
+            values[key] = st.text_input(label(key, language()), value=field["value"] if field else "",
+                                        max_chars=180, help=help_text, key=f"field_{doc_id}_{key}")
+        raw_lines = ""
+        if kind == "bill":
+            raw_lines = st.text_area(t("extracted_lines"), value="\n".join(
+                f"{line['description']} | {line['amount']}" for line in facts.get("lines", [])),
+                help=t("bill_format"), key=f"lines_{doc_id}")
+        if st.form_submit_button(t("save_extraction"), type="primary"):
+            lines = []
+            try:
+                for line in raw_lines.splitlines():
+                    if line.strip():
+                        description, amount = line.rsplit("|", 1)
+                        lines.append({"description": description.strip(), "amount": amount.strip()})
+                call("PUT", f"/api/processing/{doc_id}/review", json={"fields": values, "lines": lines})
+            except ValueError:
+                st.error(t("err_unreadable"))
+            except ApiError as error:
+                show_error(error)
+            else:
+                flash("success", "extraction_saved")
+                st.rerun()
+    if st.button(t("original_file"), key=f"original_{doc_id}"):
+        try:
+            st.session_state[f"original_bytes_{doc_id}"] = call("GET", f"/api/processing/{doc_id}/original").content
+        except ApiError as error:
+            show_error(error)
+    if f"original_bytes_{doc_id}" in st.session_state:
+        st.download_button(t("original_file"), st.session_state[f"original_bytes_{doc_id}"],
+                           f"document-{doc_id}", key=f"download_original_{doc_id}")
 
 
 def _delete(doc_id: str) -> None:
@@ -64,12 +109,24 @@ def show_preview(doc_id: str) -> None:
         st.caption(t("preview_truncated"))
 
 
-def _card(doc: dict) -> None:
+def _card(doc: dict, job: dict | None) -> None:
     doc_id = doc["id"]
     with st.container(border=True, key=f"card_doc_{doc_id}"):
         st.markdown(f'{chip(t(doc["kind"]), "plain")}<div class="ss-title">{esc(doc_name(doc["title"]))}</div>'
                     f'<div class="ss-meta">{esc(t("added", when=when(doc["created_at"], language())))} · {esc(doc["title"])}</div>',
                     unsafe_allow_html=True)
+        if job:
+            st.caption(t(job["status"]))
+            if job["status"] == "failed" and st.button(t("retry_processing"), key=f"retry_{doc_id}"):
+                try:
+                    call("POST", f"/api/processing/{doc_id}/retry")
+                except ApiError as error:
+                    show_error(error)
+                else:
+                    st.rerun()
+            if job["status"] == "ready":
+                with st.expander(t("processing_review")):
+                    extraction_review(doc_id, doc["kind"])
         columns = st.columns(3)
         is_open = st.session_state.get("preview_id") == doc_id
         columns[0].button(t("hide_text" if is_open else "view_text"), key=f"view_{doc_id}", on_click=_set,
@@ -110,6 +167,7 @@ def render() -> None:
     st.subheader(t("saved_documents"))
     try:
         documents = get_json("/api/documents")
+        jobs = {job["document_id"]: job for job in get_json("/api/processing")}
     except ApiError as error:
         show_error(error)
         st.button(t("retry"))
@@ -117,6 +175,8 @@ def render() -> None:
     if not documents:
         st.info(t("documents_empty"))
         return
+    if any(job["status"] in ("queued", "running") for job in jobs.values()):
+        st.button(t("refresh_status"))
     search_column, kind_column = st.columns([0.65, 0.35])
     query = search_column.text_input(t("find_document"), key="doc_search", placeholder=t("find_placeholder")).casefold()
     kind = kind_column.selectbox(t("show"), ["all", "bill", "policy"], key="doc_kind",
@@ -126,6 +186,6 @@ def render() -> None:
     st.caption(t("showing", shown=len(visible), total=len(documents)))
     limit = st.session_state.get("doc_limit", PAGE_SIZE)
     for doc in visible[:limit]:
-        _card(doc)
+        _card(doc, jobs.get(doc["id"]))
     if len(visible) > limit:
         st.button(t("show_more"), on_click=_set, args=("doc_limit", limit + PAGE_SIZE))
