@@ -2,6 +2,12 @@
 
 SehatSathi helps families organise hospital bills, inspect policy wording, prepare claims and track expenses. It provides document explanations and conditional estimates for human review. It does not diagnose, determine coverage or submit claims.
 
+## Interface preview
+
+![SehatSathi workspace with synthetic expense data](docs/screenshots/overview.png)
+
+[View the welcome screen](docs/screenshots/welcome.png)
+
 ## Start locally
 
 On Windows, open PowerShell in the repository and run:
