@@ -3,10 +3,11 @@ import streamlit as st
 
 from app.client import SYNTHETIC_ONLY, ApiError, call, get_json
 from app.views.common import doc_label, language, show_error, t
+from app.views.design import page_heading
 
 
 def render():
-    st.header(t("nav_assistant"))
+    page_heading(t("nav_assistant"), "assistant")
     st.write(t("assistant_intro"))
     st.caption(t("assistant_disclaimer"))
     try:

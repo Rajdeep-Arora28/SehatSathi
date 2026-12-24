@@ -9,6 +9,7 @@ from app.processing_copy import label
 from app.document_processing import FIELD_LABELS
 from app.views.common import (chip, doc_name, esc, flash, language, load_examples, nav_button, show_error,
                               stretch, t)
+from app.views.design import page_heading
 
 PAGE_SIZE = 10
 MAX_BYTES = 8 * 1024 * 1024
@@ -162,7 +163,7 @@ def _card(doc: dict, job: dict | None, family: dict) -> None:
 
 
 def render() -> None:
-    st.header(t("nav_documents"))
+    page_heading(t("nav_documents"), "documents")
     st.write(t("documents_intro"))
 
     with st.container(border=True, key="card_examples"):

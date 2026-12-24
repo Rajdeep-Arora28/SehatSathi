@@ -4,6 +4,7 @@ import re
 
 from app.client import SYNTHETIC_ONLY, ApiError, call, get_json
 from app.views.common import doc_label, flash, show_error, t
+from app.views.design import page_heading
 
 STATUSES = ("draft", "preparing", "submitted", "completed", "closed")
 ITEM_KEYS = {
@@ -20,7 +21,7 @@ def source_label(source):
 
 
 def render() -> None:
-    st.header(t("nav_claims"))
+    page_heading(t("nav_claims"), "claims")
     st.write(t("claims_intro"))
     try:
         docs = get_json("/api/documents")

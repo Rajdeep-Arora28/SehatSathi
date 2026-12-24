@@ -6,6 +6,7 @@ import streamlit as st
 from app.client import SYNTHETIC_ONLY, ApiError, call, get_json
 from app.formatting import inr, when
 from app.views.common import (category_name, chip, doc_name, esc, flash, html, language, nav_button, show_error, t)
+from app.views.design import page_heading
 
 
 def _exports(analysis_id: str) -> None:
@@ -42,7 +43,7 @@ def _feedback_form(analysis_id: str) -> None:
 
 
 def render() -> None:
-    st.header(t("nav_history"))
+    page_heading(t("nav_history"), "history")
     try:
         history = get_json("/api/analyses")
         documents = get_json("/api/documents")

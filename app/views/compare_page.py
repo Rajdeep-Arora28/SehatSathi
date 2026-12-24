@@ -4,10 +4,11 @@ import streamlit as st
 from app.client import SYNTHETIC_ONLY, ApiError, call, get_json
 from app.formatting import inr
 from app.views.common import doc_label, show_error, t
+from app.views.design import page_heading
 
 
 def render():
-    st.header(t("nav_compare"))
+    page_heading(t("nav_compare"), "compare")
     st.write(t("compare_intro"))
     try:
         docs = get_json("/api/documents")

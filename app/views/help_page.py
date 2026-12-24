@@ -5,10 +5,11 @@ import streamlit as st
 
 from app.client import SYNTHETIC_ONLY, ApiError, call, clear_session, sign_out
 from app.views.common import show_error, t
+from app.views.design import page_heading
 
 
 def render() -> None:
-    st.header(t("nav_help"))
+    page_heading(t("nav_help"), "help")
     does, does_not = st.columns(2, gap="large")
     with does:
         st.subheader(t("can_title"))

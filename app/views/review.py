@@ -14,6 +14,7 @@ from app.formatting import inr, reviewed_csv, when
 from app.views.common import (CATEGORIES, category_name, chip, doc_label, esc, flash, html, language, load_examples,
                               nav_button, show_error, stretch, t)
 from app.views.documents import show_preview
+from app.views.design import page_heading
 
 PAGE_SIZE = 20
 REASONS = {
@@ -179,7 +180,7 @@ def _breakdown(rows: list[dict]) -> None:
 
 
 def render() -> None:
-    st.header(t("nav_review"))
+    page_heading(t("nav_review"), "review")
     try:
         documents = get_json("/api/documents")
         processing = {j["document_id"]: j["status"] for j in get_json("/api/processing")}

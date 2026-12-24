@@ -52,6 +52,10 @@ def journey(url, executable):
             page.get_by_role("heading", name="Bill review").wait_for()
             page.get_by_role("button", name="Check this bill").click()
             page.get_by_role("button", name="Save my review").click()
+            page.get_by_text("Review saved. Total:", exact=False).wait_for()
+            page.get_by_text("Home", exact=True).click()
+            page.get_by_text("Reviewed expenses", exact=True).wait_for()
+            page.get_by_test_id("stVegaLiteChart").first.wait_for()
             page.get_by_text("Compare", exact=True).click()
             page.get_by_role("button", name="Compare bill and policy").click()
             page.get_by_text("Reviewed bill total", exact=True).wait_for()
@@ -62,6 +66,13 @@ def journey(url, executable):
             page.get_by_role("button", name="Ask", exact=True).click()
             page.get_by_text("Source excerpts", exact=True).first.wait_for()
             page.set_viewport_size({"width": 390, "height": 844})
+            menu = page.get_by_test_id("stExpandSidebarButton")
+            try:
+                menu.wait_for(state="visible", timeout=5000)
+                menu.click()
+            except Exception:
+                if not page.get_by_role("radio", name="Home").is_visible():
+                    raise
             page.get_by_text("Home", exact=True).click()
             page.get_by_text("Hello, browser_user", exact=True).wait_for()
             dimensions = page.evaluate("({width: innerWidth, scroll: document.documentElement.scrollWidth})")

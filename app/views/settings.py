@@ -3,6 +3,7 @@ import streamlit as st
 
 from app.client import SYNTHETIC_ONLY, ApiError, call, clear_session, get_json
 from app.views.common import flash, show_error, t
+from app.views.design import page_heading
 
 RELATIONS = ("self", "spouse", "child", "parent", "other")
 
@@ -18,7 +19,7 @@ def submit(method, path, payload=None):
 
 
 def render():
-    st.header(t("nav_settings"))
+    page_heading(t("nav_settings"), "settings")
     try:
         profile = get_json("/api/account/profile")
         reminders = get_json("/api/account/notifications")

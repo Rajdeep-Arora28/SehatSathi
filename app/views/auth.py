@@ -7,6 +7,8 @@ import streamlit as st
 
 from app.client import SYNTHETIC_ONLY, ApiError, call, get_json, sign_in
 from app.views.common import esc, html, show_error, stretch, t
+from app.views.design import local
+from app.visuals import banner, icon
 
 USERNAME = re.compile(r"^[a-zA-Z0-9_.-]{3,40}$")
 
@@ -41,23 +43,25 @@ def render() -> None:
     with st.container(key="welcome"):
         left, right = st.columns([1.15, 0.85], gap="large")
         with left:
-            st.title(t("welcome_title"))
-            html(f'<p class="ss-lead">{esc(t("welcome_lead"))}</p>')
+            html(banner(local("Welcome to SehatSathi", "SehatSathi में आपका स्वागत है"),
+                        t("welcome_title"), t("welcome_lead"), welcome=True))
             items = "".join(
                 f"<li><em>{number}</em><b>{esc(t(f'how_{number}_title'))}</b><span>{esc(t(f'how_{number}_detail'))}</span></li>"
                 for number in (1, 2, 3))
             html(f'<ol class="ss-steps">{items}</ol>')
             st.caption(t("limits_short"))
         with right:
-            st.subheader(t("start_here"))
-            st.caption(t("start_hint"))
-            sign_in_tab, create_tab = st.tabs([t("sign_in"), t("create_account")])
-            with sign_in_tab:
-                _form("login")
-            with create_tab:
-                if SYNTHETIC_ONLY:
-                    st.caption(t("username_public_hint"))
-                _form("register")
+            with st.container(border=True, key="auth_card"):
+                html(f'<div class="ss-page-icon">{icon("shield")}</div>')
+                st.subheader(t("start_here"))
+                st.caption(t("start_hint"))
+                sign_in_tab, create_tab = st.tabs([t("sign_in"), t("create_account")])
+                with sign_in_tab:
+                    _form("login")
+                with create_tab:
+                    if SYNTHETIC_ONLY:
+                        st.caption(t("username_public_hint"))
+                    _form("register")
     if not SYNTHETIC_ONLY:
         try:
             recovery = get_json("/api/account/recovery-config")["available"]
