@@ -1583,3 +1583,13 @@ progress {
     font-size: 10.1vw;
   }
 }
+
+.outage {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  align-items: center;
+  border-radius: 0;
+}

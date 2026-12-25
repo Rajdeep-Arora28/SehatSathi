@@ -1,9 +1,11 @@
 """Public web application. Personal documents never cross this HTTP boundary."""
+import mimetypes
 import os
 import secrets
 import threading
 import time
 from collections import deque
+from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import uuid4
 
@@ -24,7 +26,42 @@ from app.workspace import SAMPLES
 DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
 SECURE = os.getenv("SEHATSAATHI_REQUIRE_POSTGRES", "").lower() in {"true", "1", "yes"} or os.getenv("RENDER") == "true"
 COOKIE = "__Host-sehatsathi" if SECURE else "sehatsathi"
-site = FastAPI(lifespan=api.lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+mimetypes.add_type("image/webp", ".webp")
+mimetypes.add_type("text/javascript", ".mjs")
+
+
+def connection_errors():
+    # SQLite installations need no native PostgreSQL client.
+    if store.DATABASE_URL:
+        from psycopg import OperationalError
+        return (OperationalError, ConnectionError)
+    return (ConnectionError,)
+
+
+def initialize_accounts(app):
+    # Never replace a managed database with ephemeral storage. Only transport
+    # failures allow the public, device-only tools to run without accounts.
+    with app.state.db_lock:
+        if not app.state.retry_at or time.monotonic() < app.state.retry_at:
+            return
+        try:
+            store.init_db()
+        except connection_errors():
+            app.state.retry_at = time.monotonic() + 60
+            api.logger.warning("site_database_unavailable")
+        else:
+            app.state.retry_at = None
+
+
+@asynccontextmanager
+async def lifespan(app):
+    app.state.db_lock = threading.Lock()
+    app.state.retry_at = -1
+    await run_in_threadpool(initialize_accounts, app)
+    yield
+
+
+site = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 site.add_middleware(GZipMiddleware, minimum_size=1024)
 hosts = api.allowed_hosts + [os.getenv("STREAMLIT_BROWSER_SERVER_ADDRESS", "localhost")]
 site.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
@@ -51,8 +88,20 @@ async def protect(request, call_next):
         return Response(status_code=403)
     if request.headers.get("content-length", "0").isdigit() and int(request.headers.get("content-length", 0)) > 600000:
         return Response(status_code=413)
-    response = await call_next(request)
-    if request.method in ("POST", "PUT", "DELETE") or "/report." in request.url.path:
+    path = request.url.path
+    public = path.startswith("/assets/") or path in ("/", "/web/example", "/_stcore/health", "/health/live")
+    if not public and site.state.retry_at and time.monotonic() >= site.state.retry_at:
+        await run_in_threadpool(initialize_accounts, site)
+    if not public and site.state.retry_at:
+        response = Response(status_code=503, headers={"Retry-After": "60"})
+    else:
+        try:
+            response = await call_next(request)
+        except connection_errors():
+            site.state.retry_at = time.monotonic() + 60
+            api.logger.warning("site_database_connection_lost")
+            response = Response(status_code=503, headers={"Retry-After": "60"})
+    if not site.state.retry_at and (request.method in ("POST", "PUT", "DELETE") or "/report." in request.url.path):
         route = getattr(request.scope.get("route"), "path", "")
         if route:
             try:
@@ -73,10 +122,16 @@ async def protect(request, call_next):
 
 
 @site.get("/_stcore/health")
+@site.get("/health/live")
+def live():
+    if not all((DIST / path).is_file() for path in ("index.html", "assets/main.js", "assets/main.css")):
+        raise HTTPException(503, "Web build missing.")
+    return {"status": "live", "accounts": "unavailable" if site.state.retry_at else "initialized"}
+
+
 @site.get("/health/ready")
 def ready():
-    if not (DIST / "index.html").is_file():
-        raise HTTPException(503, "Web build missing.")
+    live()
     return api.readiness()
 
 

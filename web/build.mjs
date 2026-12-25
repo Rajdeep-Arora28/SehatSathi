@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { build, context } from 'esbuild'
 import { mkdir, copyFile, cp, readFile, writeFile } from 'node:fs/promises'
 const out = 'dist/assets'
@@ -57,4 +58,15 @@ const options = {
 }
 options.external = ['/assets/*']
 if (process.argv.includes('--watch')) await (await context(options)).watch()
-else await build(options)
+else {
+  await build(options)
+  let html = await readFile('index.html', 'utf8')
+  for (const file of ['main.js', 'main.css']) {
+    const hash = createHash('sha256')
+      .update(await readFile(out + '/' + file))
+      .digest('hex')
+      .slice(0, 12)
+    html = html.replace('/assets/' + file, '/assets/' + file + '?v=' + hash)
+  }
+  await writeFile('dist/index.html', html)
+}

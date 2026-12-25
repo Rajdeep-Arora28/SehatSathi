@@ -63,3 +63,34 @@ def test_account_storage_key_and_history_boundaries(web):
     for key in ("storage_key", "device_namespace"):
         assert fresh[key] != session.json()[key]
     assert web.delete("/web/account").is_success
+
+
+def test_postgres_interruption_preserves_guest_access_and_recovers(monkeypatch, tmp_path):
+    monkeypatch.setattr(store, "DATABASE_URL", "")
+    monkeypatch.setattr(store, "DB_PATH", tmp_path / "recovered.sqlite3")
+    for path in ("index.html", "assets/main.js", "assets/main.css"):
+        file = tmp_path / path
+        file.parent.mkdir(exist_ok=True)
+        file.write_text("sample", encoding="utf8")
+    monkeypatch.setattr(site, "DIST", tmp_path)
+    init = store.init_db
+
+    def offline():
+        raise ConnectionError("simulated network outage")
+
+    monkeypatch.setattr(store, "init_db", offline)
+    with TestClient(site.site, headers={"X-SehatSathi": "1"}) as client:
+        assert client.get("/").status_code == 200
+        assert client.get("/health/live").json()["accounts"] == "unavailable"
+        assert client.get("/_stcore/health").status_code == 200
+        assert client.get("/web/example").status_code == 200
+        for route in ("/health/ready", "/web/session", "/web/history"):
+            assert client.get(route).status_code == 503
+        assert client.post("/web/auth/register", json={}).status_code == 503
+        assert not store.DB_PATH.exists()
+        monkeypatch.setattr(store, "init_db", init)
+        site.site.state.retry_at = -1
+        assert client.get("/health/ready").json()["database"] == "reachable"
+        assert client.get("/web/session").json() is None
+        assert client.get("/web/history").status_code == 401
+

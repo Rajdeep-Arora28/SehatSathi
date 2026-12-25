@@ -226,6 +226,7 @@ function App() {
   const [page, setPage] = useState('landing'),
     [mode, auth] = useState(null),
     [account, setAccount] = useState(null)
+  const [guestOnly, setGuestOnly] = useState(false)
   const [device, setDevice] = useState(empty),
     [example, setExample] = useState(empty),
     [sample, setSample] = useState(false)
@@ -386,6 +387,11 @@ function App() {
     })
   useEffect(() => {
     api('/web/session')
+      .catch((error) => {
+        if (error.status !== 503) throw error
+        setGuestOnly(true)
+        return null
+      })
       .then((user) => login(user, false, true))
       .catch(() => {
         setReady('failed')
@@ -443,6 +449,16 @@ function App() {
     hi,
     toggle,
     auth: (key) => {
+      if (guestOnly) {
+        notify(
+          t(
+            'Accounts are temporarily unavailable. Reload to retry.',
+            'खाता सेवा अस्थायी रूप से बंद है। पेज फिर खोलें।',
+          ),
+          true,
+        )
+        return
+      }
       if (confirmLeave()) auth(key)
     },
     exit,
@@ -478,6 +494,17 @@ function App() {
     )
   return (
     <AppContext.Provider value={value}>
+      {guestOnly && (
+        <div className="warn outage" role="status">
+          {t(
+            'Guest mode · Sign-in is unavailable. Download your reviews before closing this tab.',
+            'अतिथि मोड · साइन इन उपलब्ध नहीं है। टैब बंद करने से पहले समीक्षा डाउनलोड करें।',
+          )}
+          <button className="link" onClick={() => location.reload()}>
+            {t('Retry', 'फिर कोशिश करें')}
+          </button>
+        </div>
+      )}
       {page === 'landing' ? <Landing /> : <Workspace />}
       {mode && <SignIn key={mode} mode={mode} login={login} close={() => auth(null)} />}
       {(!ready || busy) && (
