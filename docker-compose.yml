@@ -1,5 +1,19 @@
 services:
+  site:
+    build: .
+    image: sehatsaathi:local
+    environment:
+      PORT: "8501"
+      SEHATSAATHI_DB: /srv/sehatsaathi/data/site.sqlite3
+      SEHATSAATHI_SYNTHETIC_ONLY: "true"
+    ports:
+      - "127.0.0.1:8501:8501"
+    volumes:
+      - sehatsaathi_site:/srv/sehatsaathi/data
+    restart: unless-stopped
+
   api:
+    profiles: ["classic"]
     build: .
     image: sehatsaathi:local
     command: ["uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "8000"]
@@ -19,6 +33,7 @@ services:
       start_period: 20s
 
   ui:
+    profiles: ["classic"]
     image: sehatsaathi:local
     command: ["streamlit", "run", "app/ui.py", "--server.address", "0.0.0.0", "--server.port", "8501", "--browser.gatherUsageStats", "false"]
     environment:
@@ -27,7 +42,7 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8501:8501"
+      - "127.0.0.1:8502:8501"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)"]
@@ -37,4 +52,5 @@ services:
       start_period: 20s
 
 volumes:
+  sehatsaathi_site:
   sehatsaathi_data:
