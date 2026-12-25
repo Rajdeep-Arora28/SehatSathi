@@ -89,6 +89,11 @@ MIGRATIONS = {
             action TEXT NOT NULL, status INTEGER NOT NULL, request_id TEXT NOT NULL, created_at TEXT NOT NULL)""",
         "CREATE INDEX IF NOT EXISTS audit_owner_created ON audit_events(owner,created_at DESC)",
     ),
+    10: (
+        """CREATE TABLE IF NOT EXISTS browser_keys (
+            owner TEXT PRIMARY KEY REFERENCES users(username) ON DELETE CASCADE,
+            device_namespace TEXT NOT NULL UNIQUE, storage_key TEXT NOT NULL)""",
+    ),
 }
 
 

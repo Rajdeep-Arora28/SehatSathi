@@ -1,6 +1,9 @@
 .git
 .pytest_cache
 .venv
+work
+web/node_modules
+web/dist
 __pycache__
 *.pyc
 .env

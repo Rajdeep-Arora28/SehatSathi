@@ -21,3 +21,5 @@ tmp/pdfs/
 *.log
 .pytest_cache/
 work/
+web/node_modules/
+web/dist/
