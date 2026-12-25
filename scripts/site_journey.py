@@ -28,7 +28,8 @@ def journeys(url, executable):
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=executable)
         try:
-            page = browser.new_page(viewport={"width": 1440, "height": 940})
+            context = browser.new_context(viewport={"width": 1440, "height": 940})
+            page = context.new_page()
             page.set_default_timeout(15000)
             errors, outgoing = [], []
             page.on('pageerror', lambda e: errors.append(str(e)))
@@ -47,13 +48,36 @@ def journeys(url, executable):
                 page.locator('input[type=file]').set_input_files({"name":name, "mimeType":mime,"buffer":content})
             page.route("**/web/session", lambda route: route.fulfill(status=503))
             page.goto(url)
-            shown("Guest mode")
+            shown("Your workspace is locked")
             click("Try a sample")
-            shown("Save review")
+            assert page.locator('aside, input[type=file]').count()==0
             page.unroute("**/web/session")
-            page.evaluate("sessionStorage.clear()")
+            page.evaluate("sessionStorage.setItem('view','bills');sessionStorage.setItem('wasSample','yes')")
             page.reload()
+            shown("Review my bill")
+            assert page.locator("aside, input[type=file]").count() == 0
+            for action in ["Try a sample","Review my bill","Walk through an example"]:
+                click(action)
+                shown("Welcome back")
+                assert page.locator("aside, input[type=file]").count() == 0
+                click("Close")
+            for action in page.locator(".tools .tool").all():
+                action.click()
+                shown("Welcome back")
+                click("Close")
+            assert not any('/web/example' in req for req in outgoing)
+            username='journey_'+uuid4().hex[:10]
+            password='SyntheticTesting1!'
+            def submit(action):
+                dialog=page.get_by_role('dialog')
+                dialog.locator('input[name=username]').fill(username)
+                dialog.locator('input[name=password]').fill(password)
+                dialog.get_by_role('button',name=action,exact=True).click()
+                dialog.wait_for(state='hidden')
             click("Review my bill")
+            click("New here? Create account")
+            submit("Create account")
+            page.locator('input[type=file]').wait_for(state='attached')
             upload('qa-bill.txt','text/plain', b'UNIQUE-QA-804\nRoom charge | 3200\nLab test | 850\nLab test | 850\nGrand total | 4900')
             shown('Possible duplicate')
             click('Remove 3')
@@ -81,16 +105,7 @@ def journeys(url, executable):
             shown('Page 2')
             nav('Overview')
             shown('₹4,050')
-            click('Create account')
-            username='journey_'+uuid4().hex[:10]
-            password='SyntheticTesting1!'
-            def submit(action):
-                dialog=page.get_by_role('dialog')
-                dialog.locator('input[name=username]').fill(username)
-                dialog.locator('input[name=password]').fill(password)
-                dialog.get_by_role('button',name=action,exact=True).click()
-                dialog.wait_for(state='hidden')
-            submit('Create account')
+            assert page.get_by_role("dialog").count() == 0
             shown('₹4,050')
             assert 'sehatsathi=' not in page.evaluate('document.cookie')
             page.reload()
@@ -116,7 +131,13 @@ def journeys(url, executable):
             assert file.value.path().read_bytes().startswith(b'%PDF')
             click('My documents')
             shown('₹4,050')
+            other = page.context.new_page()
+            other.goto(url)
+            other.locator("aside").wait_for()
             click('Sign out')
+            other.get_by_role("button", name="Sign in", exact=True).wait_for()
+            assert other.locator("aside").count()==0
+            other.close()
             click('Sign in')
             submit('Sign in')
             shown('₹4,050')
@@ -148,7 +169,13 @@ def journeys(url, executable):
             assert not any(any(v in line for v in ['UNIQUE-QA-804','POLICY-QA-871','qa-bill.txt','qa-policy.pdf','qa-scan.png']) for line in outgoing)
             assert all(line.startswith(url) for line in outgoing)
             assert not errors,errors
-            print('Browser journey passed. Guest, OCR, PDF evidence, private storage, sign-in, sample API, claims, exports and Hindi.')
+            page.context.clear_cookies()
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            page.locator('aside').wait_for(state='detached')
+            page.reload()
+            page.locator('.hero').wait_for()
+            assert page.locator('aside, input[type=file]').count()==0
+            print('Browser journey passed. Sign-in gate, OCR, PDF evidence, private storage, sign-in, sample API, claims, exports and Hindi.')
         except Exception:
             print(ascii(page.locator('body').inner_text()[-1300:]))
             print(ascii(errors))

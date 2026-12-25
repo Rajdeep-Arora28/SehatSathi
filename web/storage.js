@@ -31,13 +31,7 @@ async function transaction(fn) {
   }
 }
 export async function openStorage(account) {
-  if (!account)
-    return {
-      records: JSON.parse(sessionStorage.getItem('private-tab') || 'null') || empty(),
-      async save(data) {
-        sessionStorage.setItem('private-tab', JSON.stringify(data))
-      },
-    }
+  if (!account) throw new Error('Sign-in required')
   const key = await crypto.subtle.importKey(
     'raw',
     Uint8Array.from(account.storage_key.match(/../g), (v) => parseInt(v, 16)),

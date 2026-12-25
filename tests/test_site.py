@@ -30,7 +30,11 @@ def test_public_site_rejects_cross_site_writes_and_private_api(web):
     assert web.post("/web/examples").status_code == 401
     assert web.post("/api/documents").status_code == 404
     assert web.get("/docs").status_code == 404
-    assert set(web.get("/web/example").json()) == {"bill", "policy"}
+    for path in ("/web/example", "/api/account/recovery-config", "/api/claims", "/api/preferences",
+                 "/assets/ocr.js", "/assets/pdf.min.mjs", "/assets/reader-X.js", "/assets/eng.traineddata.gz"):
+        denied = web.get(path)
+        assert denied.status_code == 401, path
+        assert denied.headers["cache-control"] == "no-store"
 
 
 def test_account_storage_key_and_history_boundaries(web):
@@ -45,6 +49,7 @@ def test_account_storage_key_and_history_boundaries(web):
     session = web.get("/web/session")
     assert session.json() == registration.json()
     assert session.headers["cache-control"] == "no-store"
+    assert set(web.get("/web/example").json()) == {"bill", "policy"}
     assert web.post("/web/examples").is_success
     documents = web.get("/web/history").json()["documents"]
     assert len(documents) == 2
@@ -65,7 +70,7 @@ def test_account_storage_key_and_history_boundaries(web):
     assert web.delete("/web/account").is_success
 
 
-def test_postgres_interruption_preserves_guest_access_and_recovers(monkeypatch, tmp_path):
+def test_outage_keeps_homepage_and_locks_workspace_until_recovery(monkeypatch, tmp_path):
     monkeypatch.setattr(store, "DATABASE_URL", "")
     monkeypatch.setattr(store, "DB_PATH", tmp_path / "recovered.sqlite3")
     for path in ("index.html", "assets/main.js", "assets/main.css"):
@@ -83,8 +88,7 @@ def test_postgres_interruption_preserves_guest_access_and_recovers(monkeypatch, 
         assert client.get("/").status_code == 200
         assert client.get("/health/live").json()["accounts"] == "unavailable"
         assert client.get("/_stcore/health").status_code == 200
-        assert client.get("/web/example").status_code == 200
-        for route in ("/health/ready", "/web/session", "/web/history"):
+        for route in ("/health/ready", "/web/session", "/web/history", "/web/example", "/assets/ocr.js"):
             assert client.get(route).status_code == 503
         assert client.post("/web/auth/register", json={}).status_code == 503
         assert not store.DB_PATH.exists()

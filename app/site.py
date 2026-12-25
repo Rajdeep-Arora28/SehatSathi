@@ -40,7 +40,7 @@ def connection_errors():
 
 def initialize_accounts(app):
     # Never replace a managed database with ephemeral storage. Only transport
-    # failures allow the public, device-only tools to run without accounts.
+    # failures allow the informational homepage to run without accounts.
     with app.state.db_lock:
         if not app.state.retry_at or time.monotonic() < app.state.retry_at:
             return
@@ -70,6 +70,8 @@ attempts = deque()
 
 
 def identity(request: Request) -> str:
+    if hasattr(request.state, "owner"):
+        return request.state.owner
     token = request.cookies.get(COOKIE)
     owner = store.session_owner(token) if token else None
     if not owner:
@@ -89,14 +91,22 @@ async def protect(request, call_next):
     if request.headers.get("content-length", "0").isdigit() and int(request.headers.get("content-length", 0)) > 600000:
         return Response(status_code=413)
     path = request.url.path
-    public = path.startswith("/assets/") or path in ("/", "/web/example", "/_stcore/health", "/health/live")
+    reader = path.startswith((
+        "/assets/reader-", "/assets/pdf.", "/assets/ocr", "/assets/eng.traineddata.",
+        "/assets/wasm/", "/assets/standard_fonts/", "/assets/cmaps/",
+    ))
+    public = (path.startswith("/assets/") and not reader) or path in ("/", "/_stcore/health", "/health/live")
     if not public and site.state.retry_at and time.monotonic() >= site.state.retry_at:
         await run_in_threadpool(initialize_accounts, site)
     if not public and site.state.retry_at:
         response = Response(status_code=503, headers={"Retry-After": "60"})
     else:
         try:
+            if reader:
+                await run_in_threadpool(identity, request)
             response = await call_next(request)
+        except HTTPException as exc:
+            response = Response(status_code=exc.status_code)
         except connection_errors():
             site.state.retry_at = time.monotonic() + 60
             api.logger.warning("site_database_connection_lost")
@@ -109,7 +119,7 @@ async def protect(request, call_next):
                                         request.method, route, response.status_code, str(uuid4()))
             except Exception:
                 api.logger.error("site_audit_unavailable")
-    response.headers["Cache-Control"] = "public, max-age=3600" if request.url.path.startswith("/assets/") else "no-store"
+    response.headers["Cache-Control"] = "public, max-age=3600" if public and path.startswith("/assets/") else "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -140,7 +150,7 @@ def homepage():
     return FileResponse(DIST / "index.html")
 
 
-@site.get("/web/example")
+@site.get("/web/example", dependencies=[Depends(identity)])
 def sample():
     return {kind: (SAMPLES / f"sample_{kind}.txt").read_text(encoding="utf8") for kind in ("bill", "policy")}
 
@@ -248,6 +258,6 @@ def remove_sample(doc_id: str, owner: str = Depends(identity)):
 
 
 for make_router in (account_routes, product_routes, comparison_routes, assistant_routes):
-    site.include_router(make_router(identity, True))
+    site.include_router(make_router(identity, True), dependencies=[Depends(identity)])
 
 site.mount("/assets", StaticFiles(directory=DIST / "assets", check_dir=False))

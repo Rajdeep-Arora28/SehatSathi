@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import { useApp, Actions, Brand, Lang } from './shared'
 export default function Landing() {
-  const { t, go, account, auth, explore, device } = useApp()
+  const { t, go, account, auth, explore } = useApp()
   const [menu, setMenu] = useState(false)
   const start = () => go('bills')
   const nav = [
@@ -25,10 +25,10 @@ export default function Landing() {
   ]
   const faq = [
     [
-      'Can I start without an account?',
-      'क्या मैं खाते के बिना शुरू कर सकता हूँ?',
-      'Yes. Work in this tab or explore a separate sample. Download your review before closing the tab, or sign in to save it on this browser.',
-      'हाँ। इसी टैब में काम करें या अलग उदाहरण देखें। टैब बंद करने से पहले समीक्षा डाउनलोड करें या इसी ब्राउज़र में सहेजने के लिए साइन इन करें।',
+      'Do I need an account?',
+      'क्या मुझे खाता बनाना होगा?',
+      'Yes. Sign in or create a free account to review a bill, open an example or prepare a claim. Use the same browser to return to your personal records.',
+      'हाँ। बिल जाँचने, उदाहरण खोलने या दावा तैयार करने के लिए साइन इन करें या मुफ़्त खाता बनाएँ। अपने रिकॉर्ड के लिए इसी ब्राउज़र का उपयोग करें।',
     ],
     [
       'Which documents can I use?',
@@ -61,15 +61,8 @@ export default function Landing() {
               </a>
             ))}
             {menu && (
-              <button
-                className="link"
-                onClick={() =>
-                  account || device.documents.length || device.claims.length ? go('home') : auth('register')
-                }
-              >
-                {account || device.documents.length || device.claims.length
-                  ? t('My workspace', 'मेरे रिकॉर्ड')
-                  : t('Create account', 'खाता बनाएँ')}{' '}
+              <button className="link" onClick={() => (account ? go('home') : auth('register'))}>
+                {account ? t('My workspace', 'मेरे रिकॉर्ड') : t('Create account', 'खाता बनाएँ')}{' '}
                 <ArrowRight size={16} />
               </button>
             )}
@@ -81,15 +74,8 @@ export default function Landing() {
                 {t('Sign in', 'साइन इन')}
               </button>
             )}
-            <button
-              className="primary topcta"
-              onClick={() =>
-                account || device.documents.length || device.claims.length ? go('home') : auth('register')
-              }
-            >
-              {account || device.documents.length || device.claims.length
-                ? t('My workspace', 'मेरे रिकॉर्ड')
-                : t('Get started', 'शुरू करें')}{' '}
+            <button className="primary topcta" onClick={() => (account ? go('home') : auth('register'))}>
+              {account ? t('My workspace', 'मेरे रिकॉर्ड') : t('Get started', 'शुरू करें')}{' '}
               <ArrowUpRight size={17} />
             </button>
             <button

@@ -12,7 +12,7 @@ import {
   LoaderCircle,
 } from 'lucide-react'
 import { api, openStorage, empty } from './storage'
-import { documentFrom, toAccountData } from './finance'
+import { toAccountData } from './finance'
 import { AppContext, Brand, Lang, Modal, nav, useApp } from './shared'
 import Landing from './landing'
 import { Overview, Documents, Compare } from './documents'
@@ -226,7 +226,8 @@ function App() {
   const [page, setPage] = useState('landing'),
     [mode, auth] = useState(null),
     [account, setAccount] = useState(null)
-  const [guestOnly, setGuestOnly] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
+  const pending = useRef('home')
   const [device, setDevice] = useState(empty),
     [example, setExample] = useState(empty),
     [sample, setSample] = useState(false)
@@ -244,7 +245,19 @@ function App() {
     clearTimeout(timeout.current)
     timeout.current = setTimeout(() => setMessage(null), error ? 8000 : 3500)
   }
+  function requestAccount(destination = 'home') {
+    if (unavailable) {
+      notify(t('Sign-in is unavailable. Reload to retry.', 'साइन इन उपलब्ध नहीं है। फिर कोशिश करें।'), true)
+      return
+    }
+    pending.current = destination
+    auth('login')
+  }
   function go(key, force = false) {
+    if (!account && key !== 'landing') return requestAccount(key)
+    navigate(key, force)
+  }
+  function navigate(key, force = false) {
     if (!force && !confirmLeave()) return
     dirty.current = false
     if (key === 'landing') setSample(false)
@@ -261,6 +274,7 @@ function App() {
       return await fn()
     } catch (e) {
       if (e.status === 401) {
+        lockWorkspace()
         notify(t('Your session ended. Sign in to continue.', 'सत्र समाप्त हुआ। फिर साइन इन करें।'), true)
         auth('login')
       } else
@@ -283,7 +297,6 @@ function App() {
   }
   async function persist(next, success) {
     if (sample) {
-      if (!account) sessionStorage.setItem('sample-tab', JSON.stringify(next))
       setExample(next)
     } else {
       await storage.current.save(next)
@@ -298,23 +311,8 @@ function App() {
     return val
   }
   async function loadExample() {
-    if (account) {
-      await api('/web/examples', {})
-      await refresh()
-    } else {
-      let val = JSON.parse(sessionStorage.getItem('sample-tab') || 'null')
-      if (!val?.documents.length) {
-        const info = await api('/web/example')
-        val = {
-          ...empty(),
-          documents: ['bill', 'policy'].map((kind) =>
-            documentFrom('sample_' + kind + '.txt', kind, [info[kind]]),
-          ),
-        }
-        sessionStorage.setItem('sample-tab', JSON.stringify(val))
-      }
-      setExample(val)
-    }
+    await api('/web/examples', {})
+    await refresh()
     setSample(true)
   }
   function changeWorkspace() {
@@ -329,6 +327,11 @@ function App() {
       })
   }
   async function login(user, register = false, initial = false) {
+    if (!user) {
+      lockWorkspace()
+      setReady(true)
+      return
+    }
     const vault = await openStorage(user)
     if (user && !initial) {
       const guest = JSON.parse(sessionStorage.getItem('private-tab') || 'null')
@@ -355,26 +358,31 @@ function App() {
     setSample(false)
     setExample(empty())
     auth(null)
-    if (!initial) go('home', true)
-    else {
-      const last = sessionStorage.getItem('view')
-      if (last && nav.some(([key]) => key === last) && !location.hash) {
-        if (sessionStorage.getItem('wasSample') === 'yes') {
-          if (user) {
-            await refresh()
-            setSample(true)
-          } else {
-            const val = sessionStorage.getItem('sample-tab')
-            if (val) {
-              setExample(JSON.parse(val))
-              setSample(true)
-            }
-          }
-        }
-        setPage(last)
-      } else if (user && last !== 'landing' && !location.hash) setPage('home')
-    }
+    const last = sessionStorage.getItem('view')
+    if (!initial) {
+      const next = pending.current
+      pending.current = 'home'
+      navigate(next === 'sample' ? 'home' : next, true)
+      if (next === 'sample') await openSample()
+    } else if (last && nav.some(([key]) => key === last) && !location.hash) {
+      if (sessionStorage.getItem('wasSample') === 'yes') {
+        await refresh()
+        setSample(true)
+      }
+      setPage(last)
+    } else if (last !== 'landing' && !location.hash) setPage('home')
     setReady(true)
+  }
+  function lockWorkspace() {
+    dirty.current = false
+    storage.current = null
+    setAccount(null)
+    setDevice(empty())
+    setExample(empty())
+    setSample(false)
+    setPage('landing')
+    setMessage(null)
+    for (const name of ['sample-tab', 'view', 'wasSample']) sessionStorage.removeItem(name)
   }
   const exit = (erase = false) =>
     run(async () => {
@@ -382,14 +390,15 @@ function App() {
         await api('/web/account', undefined, 'DELETE')
         await storage.current.erase()
       } else await api('/web/logout', {})
-      for (const name of ['sample-tab', 'view', 'wasSample']) sessionStorage.removeItem(name)
+      lockWorkspace()
+      localStorage.setItem('signed-out', String(Date.now()))
       location.replace('/')
     })
   useEffect(() => {
     api('/web/session')
       .catch((error) => {
         if (error.status !== 503) throw error
-        setGuestOnly(true)
+        setUnavailable(true)
         return null
       })
       .then((user) => login(user, false, true))
@@ -418,16 +427,23 @@ function App() {
       if (document.hidden) return
       try {
         const user = await api('/web/session')
-        if (user?.device_namespace !== account.device_namespace) {
-          dirty.current = false
-          location.reload()
-        }
-      } catch {}
+        if (user?.device_namespace !== account.device_namespace) lockWorkspace()
+      } catch {
+        lockWorkspace()
+        setUnavailable(true)
+      }
     }
+    const signedOut = (event) => {
+      if (event.key === 'signed-out') lockWorkspace()
+    }
+    window.addEventListener('storage', signedOut)
+    window.addEventListener('pageshow', verify)
     const timer = setInterval(verify, 60000)
     document.addEventListener('visibilitychange', verify)
     return () => {
       clearInterval(timer)
+      window.removeEventListener('storage', signedOut)
+      window.removeEventListener('pageshow', verify)
       document.removeEventListener('visibilitychange', verify)
     }
   }, [account, ready])
@@ -436,10 +452,11 @@ function App() {
       if (account) await api('/api/preferences', { language: hi ? 'English' : 'Hindi' }, 'PUT')
       setHi(!hi)
     })
-  const explore = () =>
+  const explore = () => (account ? openSample() : requestAccount('sample'))
+  const openSample = () =>
     run(async () => {
       await loadExample()
-      go('bills', true)
+      navigate('bills', true)
     })
   const value = {
     page,
@@ -449,7 +466,7 @@ function App() {
     hi,
     toggle,
     auth: (key) => {
-      if (guestOnly) {
+      if (unavailable) {
         notify(
           t(
             'Accounts are temporarily unavailable. Reload to retry.',
@@ -494,19 +511,29 @@ function App() {
     )
   return (
     <AppContext.Provider value={value}>
-      {guestOnly && (
+      {unavailable && (
         <div className="warn outage" role="status">
           {t(
-            'Guest mode · Sign-in is unavailable. Download your reviews before closing this tab.',
-            'अतिथि मोड · साइन इन उपलब्ध नहीं है। टैब बंद करने से पहले समीक्षा डाउनलोड करें।',
+            'Sign-in is temporarily unavailable. Your workspace is locked.',
+            'साइन इन अभी उपलब्ध नहीं है। आपका वर्कस्पेस लॉक है।',
           )}
           <button className="link" onClick={() => location.reload()}>
             {t('Retry', 'फिर कोशिश करें')}
           </button>
         </div>
       )}
-      {page === 'landing' ? <Landing /> : <Workspace />}
-      {mode && <SignIn key={mode} mode={mode} login={login} close={() => auth(null)} />}
+      {!ready || !account || page === 'landing' ? <Landing /> : <Workspace />}
+      {mode && (
+        <SignIn
+          key={mode}
+          mode={mode}
+          login={login}
+          close={() => {
+            pending.current = 'home'
+            auth(null)
+          }}
+        />
+      )}
       {(!ready || busy) && (
         <div className="loading" role="status">
           <span>
