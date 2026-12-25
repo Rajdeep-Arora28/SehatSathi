@@ -1,0 +1,21 @@
+{
+  "name": "sehatsathi-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --watch"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "5.3.1",
+    "@fontsource-variable/fraunces": "5.3.2",
+    "@fontsource-variable/noto-sans-devanagari": "5.3.2",
+    "@tesseract.js-data/eng": "1.0.0",
+    "esbuild": "0.28.2",
+    "lucide-react": "1.96.0",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tesseract.js": "7.0.0"
+  }
+}
