@@ -1,6 +1,10 @@
 # Project guide
 
-## User journey
+## Public site
+
+Follow the [web walkthrough](../README.md#follow-a-bill-through-the-site) for the deployed React UI. A guest can start with a synthetic file. Sign-in enables encrypted local storage and a separate server-backed sample workspace. Language preferences and sample activity follow the account. Personal reviews stay on the original device and browser.
+
+## Classic local user journey
 
 1. Register and sign in. Choose English or Hindi; the preference is saved to the account.
 2. Load the bundled example workspace or upload your own synthetic records. The two modes use separate accounts.

@@ -1,5 +1,9 @@
 # Production readiness
 
+## Public deployment
+
+The public React and FastAPI site is suitable for synthetic evaluation. Browser OCR uses English text recognition. The free service can sleep and its PostgreSQL database has a fixed expiry date. Before opening to patient records, arrange persistent storage, test recovery of account keys, evaluate extraction quality on representative documents, review data handling and complete independent security and privacy assessments.
+
 ## Implemented
 
 The application includes owner scoped accounts, local OCR jobs, editable extraction, bill checks, page linked policy search, conditional comparisons, claim preparation, expense charts and settings. It has additive migrations, local tests, a synthetic public configuration and an unprovisioned AWS template.

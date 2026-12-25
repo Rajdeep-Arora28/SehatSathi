@@ -1,5 +1,18 @@
 # Deployment guide
 
+## Web release procedure
+
+1. Build the image with Docker Compose or use the GitHub Docker build check. Verify the browser and PostgreSQL jobs for the intended commit.
+2. Deploy the desired main branch commit on the existing Render Docker service. Keep PostgreSQL required and synthetic-only server processing enabled. The public site uses the port injected by Render.
+3. Check [/health/live](https://sehatsaathi-demo.onrender.com/health/live) for the bundle and [/health/ready](https://sehatsaathi-demo.onrender.com/health/ready) for the database. The existing Render probe at `/_stcore/health` checks liveness. An account outage can return 503 from readiness while the guest site is live. Check both paths.
+4. Verify guest review, a disposable synthetic account, sample comparison, PDF export and logout. Delete the temporary account. For a regression, redeploy the previous tested image. Preserve the database and its additive schema migrations.
+
+## Free database continuity
+
+Check the expiry shown in the Render database dashboard. [Render free hosting limits](https://render.com/docs/free) include sleep and database expiry. Before expiry, migrate the complete database to a persistent PostgreSQL service. Use protected transfer and a separate test restore. Include `browser_keys` and preserve the site origin. A fresh database with the same usernames cannot unlock existing local browser records.
+
+Freeze account writes during the final transfer. Change the managed connection through the service configuration and reconcile the Blueprint binding. Keep credentials out of Git, logs and screenshots. Verify the restored account count, health, sign-in, device record access and sample history before retiring the source. A connection failure leaves guest review available while authenticated requests fail closed. A missing database configuration still stops a PostgreSQL-required deployment.
+
 ## Local and Render
 
 For local containers run docker compose up --build. The API uses a named SQLite volume and the UI is available on port 8501. The combined image runs python -m app.serve.

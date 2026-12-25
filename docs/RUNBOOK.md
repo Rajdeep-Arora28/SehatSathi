@@ -1,6 +1,10 @@
 # Operator runbook
 
-## Local workflow
+## Hosted website
+
+See the [release procedure](DEPLOYMENT_GUIDE.md#web-release-procedure). Check `/health/live` and `/health/ready` separately. If liveness succeeds while readiness fails, check database availability and expiry. Account endpoints will be unavailable. Keep the original database intact and restore it before expecting previous account keys to work.
+
+## Classic local workflow
 
 Start with scripts/run-local.ps1 on Windows or follow ENVIRONMENT_SETUP.md. Open the UI on port 8501 and API docs on port 8000. Use synthetic records. Create a separate account for bundled examples and custom files.
 

@@ -1,5 +1,26 @@
 # Architecture
 
+## Public website
+
+The Docker build compiles the React interface in a Node stage. A non-root Python process serves the resulting assets and the cookie API from one origin. The browser loads PDF.js and the English OCR worker on demand. A personal document follows this path.
+
+~~~mermaid
+flowchart LR
+  File[PDF, image or text] --> Reader[Browser document reader]
+  Reader --> Review[Editable bill and policy text]
+  Review --> Claims[Comparison and checklist]
+  Claims --> Export[CSV and browser printing]
+  Review --> Tab[Guest tab storage]
+  Review --> Local[Signed-in encrypted IndexedDB]
+  Local -. account key .-> Web[FastAPI]
+  Samples[Signed-in fictional records] --> Web
+  Web --> DB[(PostgreSQL or local SQLite)]
+~~~
+
+The guest flow needs no account. Switching to the fictional workspace changes the data source. Signed-in sample actions use the existing API functions, including page references, claims and server-generated reports. A database connection failure disables account endpoints while leaving guest tools available. See [security](SECURITY.md) for storage limitations.
+
+## Classic local development interface
+
 SehatSathi retains the Streamlit and FastAPI architecture. The browser talks to Streamlit; the Streamlit server calls the API using a bearer token kept in its session state. The API enforces ownership on workspace operations.
 
 ~~~mermaid

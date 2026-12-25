@@ -1,5 +1,21 @@
 # API documentation
 
+## Public browser interface
+
+The same-origin website uses an HttpOnly session cookie. Send `X-SehatSathi: 1` on mutations. Public routes are defined in [app/site.py](../app/site.py). Personal document processing runs entirely in the browser. Use the site for testing instead of copying session responses, which include sensitive account key material.
+
+| Path | Purpose |
+| --- | --- |
+| GET /health/live and /health/ready | Check frontend liveness and database readiness separately |
+| GET /web/session | Resume the current account or return null |
+| POST /web/auth/register and /web/auth/login | Establish a browser session |
+| POST /web/logout and DELETE /web/account | Revoke the session or remove the account |
+| GET /web/example | Fetch the two fictional documents |
+| POST /web/examples and GET /web/history | Initialize and read signed-in synthetic records |
+| POST /web/review/{document_id} and PUT /web/review/{analysis_id} | Analyze a sample and save reviewed rows |
+
+## Classic local API
+
 Interactive schemas are available at /docs and /openapi.json on the local API. Except registration, login, recovery configuration and reset, workspace routes require an Authorization: Bearer token. All resource lookups are scoped to the authenticated account.
 
 | Method and path | Purpose |

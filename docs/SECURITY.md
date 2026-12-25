@@ -1,6 +1,14 @@
 # Security and privacy
 
-## Current controls
+## Public site
+
+The public site reads personal files inside the browser. The browser stores extracted text, corrections, family names, questions and claims. Guest records use session storage and can survive a tab restore. Signed-in records use AES-GCM in IndexedDB with a random IV per save and an account-specific key served after authentication. A revision check prevents a second tab from overwriting newer records. The key is stored in the server database, so this design does not provide end-to-end encryption. An active browser session can read the records.
+
+Server sessions use HttpOnly, SameSite=Strict cookies, with Secure and a host-only prefix on Render. Mutations require an application header and reject cross-site browser requests. The public app exposes sample workflows and account services. Uploaded personal files are processed without a server upload route. Browser reports and CSV files are ordinary downloads. Store exported files separately and protect them.
+
+Account deletion removes the account key and the current browser's encrypted record through the UI. Other devices may retain inaccessible ciphertext. Losing the server key or clearing site storage makes the corresponding record unavailable. Do not use patient data pending independent review.
+
+## Shared and classic API controls
 
 - Salted PBKDF2-HMAC-SHA256 password hashes; random bearer sessions stored as SHA-256 digests and expired after 12 hours.
 - Owner checks in the API for documents, jobs, claims, profiles and conversations. Parameterized SQL and escaped interface content.

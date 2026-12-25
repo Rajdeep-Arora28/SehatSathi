@@ -1,5 +1,24 @@
 # Testing guide
 
+## Public site
+
+Use a disposable local database and synthetic records. With Python 3.12 and Node.js 24 installed, run the following from the project root.
+
+~~~text
+pip install -r requirements-browser.txt
+npm ci --prefix web --ignore-scripts
+npm run build --prefix web
+python -m playwright install chromium
+python scripts/site_journey.py
+python -m pytest tests/test_site.py -q
+~~~
+
+The browser journey starts its own temporary site. It simulates an account outage, then covers a text bill, duplicate correction, a two-page policy, comparison, claims, downloads, local storage, login, sample APIs, real image OCR and a mobile Hindi view. The simulated outage produces one expected HTTP 503. The script checks for fixture names and markers in browser requests. This is a regression check with synthetic fixtures, not a general privacy audit.
+
+The site API tests exercise session cookies, owner isolation, account recreation and database recovery. CI also runs them against a disposable PostgreSQL database.
+
+## Backend and classic interface
+
 Install development dependencies and run:
 
 ~~~text

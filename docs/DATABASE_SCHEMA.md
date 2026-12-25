@@ -4,6 +4,7 @@ SQLite is the local default. Set DATABASE_URL for PostgreSQL. The application cr
 
 | Tables | Purpose |
 | --- | --- |
+| browser_keys | Migration 10 binds a random browser namespace and device storage key to each account. Deletion cascades with the user. |
 | users, sessions | Password hashes and hashed, expiring bearer tokens |
 | documents, analyses, feedback | Owned document text, bill review results and feedback |
 | claims, claim_items | User reported claim status and checklist state |

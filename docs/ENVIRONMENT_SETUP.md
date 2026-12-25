@@ -1,5 +1,11 @@
 # Environment setup
 
+## Public site
+
+Use Python 3.12 and Node.js 24. On Windows, `scripts/run-web.ps1` installs dependencies, builds the frontend and runs the single web service locally on port 8501. Once installed, pass `-SkipInstall` to reuse the dependencies. The launcher defaults to a separate `data/site.sqlite3` file. See the [README](../README.md) for Docker and manual commands.
+
+## Backend and classic interface
+
 Python 3.12 is the reference runtime. Install requirements.txt in a virtual environment. Install requirements-dev.txt for tests. The local PowerShell launcher starts the API and UI.
 
 Environment variables must be exported to the process. The application does not automatically load .env files. Never commit an actual .env or secret.
